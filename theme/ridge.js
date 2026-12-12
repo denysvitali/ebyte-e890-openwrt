@@ -64,10 +64,13 @@ function overview(view, link) {
 		memory.update((m.total - (m.available ?? m.free)) / 1048576, m.total / 1048576);
 		storage.update(disk.used / 1024, disk.total / 1024);
 		if (!link) return;
-		rx.textContent = ({ running: _('Listening'), starting: _('Starting'), stopped: _('Stopped'),
-			error: _('Check radio') })[r.state] || _('Unavailable');
-		rx.classList.toggle('rg-on', r.state === 'running');
-		meta.textContent = r.region ? '%s · %s'.format(r.region, _('%d packets').format(r.received || 0)) : '';
+		const state = r.state === 'running' && r.diagnostics?.modem === false ? 'error' : r.state;
+		const recent = r.received && r.last_age != null && r.last_age < 60;
+		rx.textContent = ({ running: recent ? _('Receiving') : _('Listening'), starting: _('Starting'), stopped: _('Stopped'),
+			error: _('Check radio') })[state] || _('Unavailable');
+		rx.classList.toggle('rg-on', state === 'running');
+		const packets = state === 'running' && !r.received ? _('No packets yet') : _('%d packets').format(r.received || 0);
+		meta.textContent = r.region ? '%s · %s'.format(r.region, packets) : '';
 	}
 	refresh();
 	poll.add(refresh, 10);

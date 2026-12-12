@@ -88,10 +88,16 @@ function traffic(s, live) {
 				style: 'height:' + (100 * n / peak) + '%' }))));
 		children.push(E('p', [_('Packets per minute · Last 15 minutes')]));
 	}
-	if (!live || !s.received) {
-		children.push(E('p', [live ? _('Waiting for the first packet.') : _('Start the receiver to see live packet counts.')]));
+	if (!live) {
+		children.push(E('p', [_('Start the receiver to see live packet counts.')]));
 		return children;
 	}
+	if (!s.valid) {
+		const state = s.received ? _('No packets have passed CRC yet.') : _('No packets decoded yet.');
+		children.push(E('p', { class: 'lr-verify' }, [E('strong', [state]), ' ',
+			_('To verify reception, check that the valid count rises on the expected channel during a known uplink.')]));
+	}
+	if (!s.received) return children;
 	children.push(E('p', [_('Last packet %s ago · %s dBm · %s dB · SF%s')
 		.format(duration(s.last_age), signal(s.last_rssi), signal(s.last_snr), s.last_sf ?? '—')]));
 	if (s.sf?.length) {
@@ -103,6 +109,33 @@ function traffic(s, live) {
 			]))));
 	}
 	return children;
+}
+
+function diagnostics(s) {
+	const sync = s.public ? _('Public sync word 0x34 for SF7–12. SF5–6 use private 0x12.') : _('Private sync word 0x12.');
+	const nodes = [E('p', [_('125 kHz · SF5–12 · '), sync])];
+	const d = s.diagnostics;
+	if (!d) {
+		nodes.push(E('p', [_('Hardware readings are unavailable.')]));
+		return nodes;
+	}
+	const range = (min, max) => d.samples > 0 && Number.isInteger(min) && Number.isInteger(max)
+		? '%d–%d'.format(min, max) : '—';
+	nodes.push(
+		E('div', { class: 'lr-stats lr-diag' }, [
+			metric(_('Modem'), d.modem ? _('Enabled') : _('Disabled')),
+			metric(_('HAL packets'), d.fetched), metric(_('Samples'), d.samples),
+			metric(_('Raw RSSI A'), range(d.a_min, d.a_max)),
+			metric(_('Raw RSSI B'), range(d.b_min, d.b_max))
+		]),
+		E('p', [_('RSSI ranges are uncalibrated. Signal activity alone cannot verify packet reception.')]),
+		E('div', { class: 'lr-stats lr-diag' }, [
+			metric(_('Sync errors'), d.sync_errors), metric(_('Payload errors'), d.payload_errors),
+			metric(_('Good packets'), d.good)
+		]),
+		E('p', [_('These three hardware counters are 8-bit snapshots and can reset. HAL packets accumulate during this session.')])
+	);
+	return nodes;
 }
 
 function validHost(name) {
@@ -260,6 +293,10 @@ return view.extend({
 		const feedback = E('p', { role: 'alert', class: 'lr-note' });
 		const channelView = E('div', { class: 'lr-table' });
 		const totals = E('div');
+		const readings = E('div', { class: 'lr-readings' });
+		const details = E('details', { class: 'lr-diagnostics' }, [
+			E('summary', [_('Receiver diagnostics')]), readings
+		]);
 		const active = E('span', { class: 'lr-region' });
 		const check = button(_('Check radio'), () => run(probe));
 		const enable = button(_('Start receiver'), () => {
@@ -338,6 +375,8 @@ return view.extend({
 				listening ? _('Starting the radio…') : chip ? _('Radio identified. Choose a matching channel plan.') :
 				_('The SPI driver is bound. Check the radio to identify the chip.');
 			totals.replaceChildren(...traffic(s || {}, running));
+			details.hidden = !running;
+			readings.replaceChildren(...(running ? diagnostics(s) : []));
 			drawChannels();
 			outbound.textContent = blocked ? _('Disable downlinks in Network server before starting with this configuration.') :
 				s?.forward?.down_active ? _('Downlinks are active over unencrypted UDP. Stop the receiver to end this session.') :
@@ -388,7 +427,7 @@ return view.extend({
 				])
 			]),
 			E('div', { class: 'lr-stack' }, [
-				panel(_('Packet activity'), [totals]),
+				panel(_('Packet activity'), [totals, details]),
 				panel(_('Channels'), [active, channelView,
 					E('p', [_('RSSI in dBm, SNR in dB and spreading factor (SF) refer to the last packet on each channel.')])])
 			])

@@ -190,6 +190,26 @@ static int configure(const struct channel_plan *p)
     return 0;
 }
 
+/* Keep all SPI access inside the running worker, even for status requests. */
+static void sample_modem(struct diagnostics *d, unsigned channels)
+{
+    int32_t modem, clocks, correlators, sf, a, b, sync, payload, good;
+    int32_t mask = (1 << channels) - 1;
+    d->available = false;
+    if (lgw_reg_r(SX1302_REG_COMMON_GEN_CONCENTRATOR_MODEM_ENABLE, &modem) ||
+        lgw_reg_r(SX1302_REG_RX_TOP_CORR_CLOCK_ENABLE_CLK_EN, &clocks) ||
+        lgw_reg_r(SX1302_REG_RX_TOP_CORRELATOR_EN_CORR_EN, &correlators) ||
+        lgw_reg_r(SX1302_REG_RX_TOP_CORRELATOR_SF_EN_CORR_SF_EN, &sf) ||
+        lgw_reg_r(SX1302_REG_RADIO_FE_RSSI_DEC_RD_RADIO_A_RSSI_DEC_OUT, &a) ||
+        lgw_reg_r(SX1302_REG_RADIO_FE_RSSI_DEC_RD_RADIO_B_RSSI_DEC_OUT, &b) ||
+        lgw_reg_r(SX1302_REG_RX_TOP_MULTI_SF_SYNC_ERR_PKT_CNT_MULTI_SF_SYNC_ERR_PKTS, &sync) ||
+        lgw_reg_r(SX1302_REG_RX_TOP_MULTI_SF_PLD_ERR_PKT_CNT_MULTI_SF_PLD_ERR_PKTS, &payload) ||
+        lgw_reg_r(SX1302_REG_RX_TOP_MULTI_SF_GOOD_PKT_CNT_MULTI_SF_GOOD_PKTS, &good))
+        return;
+    bool enabled = modem && clocks == mask && correlators == mask && sf == LGW_MULTI_SF_EN;
+    add_diagnostics(d, enabled, a, b, sync, payload, good);
+}
+
 static const char *receive_loop(struct monitor *m, uint32_t counter)
 {
     struct lgw_pkt_rx_s packets[16];
@@ -202,6 +222,7 @@ static const char *receive_loop(struct monitor *m, uint32_t counter)
         int count = lgw_receive(16, packets);
         if (count < 0)
             return "receive";
+        m->diag.fetched += count;
         unsigned now = seconds();
         for (int i = 0; i < count; ++i) {
             const struct lgw_pkt_rx_s *pkt = &packets[i];
@@ -226,6 +247,7 @@ static const char *receive_loop(struct monitor *m, uint32_t counter)
             if (lgw_get_instcnt(&next) || next == counter)
                 return "clock";
             counter = next;
+            sample_modem(&m->diag, m->plan.count);
             if (publish(m, "running", ""))
                 return "status";
             last = now;

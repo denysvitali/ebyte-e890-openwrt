@@ -54,6 +54,25 @@ int rf_chain(const struct channel_plan *plan, unsigned index)
     return abs(hz - plan->center[1]) < abs(hz - plan->center[0]);
 }
 
+/* These are raw register values. Packet RSSI calibration does not apply. */
+void add_diagnostics(struct diagnostics *d, bool modem, int a, int b, int sync,
+                     int payload, int good)
+{
+    const int values[] = {a, b};
+    for (unsigned i = 0; i < 2; ++i) {
+        if (!d->samples || values[i] < d->min[i])
+            d->min[i] = values[i];
+        if (!d->samples || values[i] > d->max[i])
+            d->max[i] = values[i];
+    }
+    ++d->samples;
+    d->available = true;
+    d->modem = modem;
+    d->sync_errors = sync;
+    d->payload_errors = payload;
+    d->good = good;
+}
+
 /* crc is 1 for OK, -1 for bad and 0 for a frame without CRC. */
 void add_sample(struct monitor *m, unsigned now, unsigned index, int crc, unsigned sf,
                 float rssi, float snr)
@@ -109,6 +128,16 @@ void write_stats(FILE *out, const struct monitor *m, unsigned now, const char *s
             m->revision, m->model ? m->model : "", m->started ? now - m->started : 0);
     if (m->total.received) fprintf(out, "%u", now - m->last); else fputs("null", out);
     write_counts(out, &m->total);
+    const struct diagnostics *d = &m->diag;
+    fputs(",\"diagnostics\":", out);
+    if (d->available)
+        fprintf(out, "{\"modem\":%s,\"samples\":%u,\"a_min\":%d,\"a_max\":%d,"
+                "\"b_min\":%d,\"b_max\":%d,\"sync_errors\":%d,\"payload_errors\":%d,"
+                "\"good\":%d,\"fetched\":%" PRIu64 "}",
+                d->modem ? "true" : "false", d->samples, d->min[0], d->max[0],
+                d->min[1], d->max[1], d->sync_errors, d->payload_errors, d->good, d->fetched);
+    else
+        fputs("null", out);
     fputs(",\"channels\":[", out);
     for (unsigned i = 0; i < p->count; ++i) {
         fprintf(out, "%s{\"hz\":%d", i ? "," : "", p->hz[i]);

@@ -41,6 +41,9 @@ int main(void)
     assert(p->hz[0] == 868100000 && p->hz[7] == 867900000);
     m.started = 10;
     write_stats(stdout, &m, 10, "running", "");
+    add_diagnostics(&m.diag, true, 98, 101, 1, 0, 255);
+    add_diagnostics(&m.diag, true, 103, 97, 2, 1, 0);
+    m.diag.fetched = 5;
     add_sample(&m, 20, 0, 1, 5, -100, -1.5);
     add_sample(&m, 22, 0, -1, 12, -121, -12);
     add_sample(&m, 23, 1, 0, 7, NAN, INFINITY);

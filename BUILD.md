@@ -90,6 +90,26 @@ for test in package/e890-radio/tests/test-*.py; do
 done
 ```
 
+### Receiver diagnostics
+
+After RC4, the worker samples read-only values through the pinned
+[Semtech register map](https://github.com/Lora-net/sx1302_hal/blob/V2.1.0/libloragw/src/loragw_reg.c).
+`e890-radio status` returns these under `diagnostics` in the RAM snapshot.
+Missing readings are reported as null.
+
+| Reading | Interpretation |
+| --- | --- |
+| Modem | The multi-SF modem is enabled and the channel, clock and spreading factor masks match the plan |
+| Raw RSSI A and B | Minimum and maximum decimator readings since start, in raw units. Variation can reflect noise |
+| Sync errors, payload errors, good packets | Current 8-bit chip counters. They can reset and cannot be compared directly with session totals |
+| HAL packets | Packets returned to the worker before modulation, channel and CRC checks |
+
+Compare changes during a known uplink. If the chip counts good packets
+and the HAL count stays flat, check the path between the FIFO and the
+worker. If HAL packets increase but channel counts stay flat, check the
+channel and packet type. With no known traffic, neither changing RSSI nor
+sync errors alone confirms that the antenna path works.
+
 ## Experimental EU868 downlinks
 
 RC4 implements a subset of [Semtech UDP v2](https://github.com/Lora-net/sx1302_hal/blob/V2.1.0/packet_forwarder/PROTOCOL.md).

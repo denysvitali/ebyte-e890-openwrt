@@ -51,6 +51,20 @@ The downlink path has only been tested with a simulated radio. See
 [radio coverage and tests](BUILD.md#radio-support) and
 [downlink limits](BUILD.md#experimental-eu868-downlinks).
 
+### Checking reception
+
+**Listening** means the receiver is running. A quiet dashboard alone cannot
+establish whether reception works. On `main` after RC4, open **LoRa →
+Receiver → Packet activity → Receiver diagnostics**. The service samples the
+modem and both radio chains every two seconds. See the
+[diagnostic fields](BUILD.md#receiver-diagnostics).
+
+Check the physical band label and LoRa antenna connection. Use a known
+node on the same plan and sync word. For example, compare an EU868 public
+LoRaWAN uplink on 868.1 MHz, SF7, 125 kHz against the **Valid** counter
+and that channel's packet count at the same time. Forwarding is unnecessary
+for this test. A network server is needed to confirm end-to-end delivery.
+
 ## LuCI on RC2 and later
 
 On an isolated Ethernet connection, open [LuCI](https://192.168.1.1/).

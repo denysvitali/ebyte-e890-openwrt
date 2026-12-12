@@ -13,6 +13,10 @@ import sys
 with open(sys.argv[1]) as stats:
     empty, current, expired, wrapped = map(json.loads, stats)
 assert empty["last_age"] is None and empty["last_rssi"] is None
+assert empty["diagnostics"] is None
+assert current["diagnostics"] == dict(modem=True, samples=2, a_min=98, a_max=103,
+                                      b_min=97, b_max=101, sync_errors=2,
+                                      payload_errors=1, good=0, fetched=5)
 assert current["minutes"] == [0] * 14 + [4]
 assert expired["minutes"] == [0] * 15
 assert wrapped["minutes"] == [0] * 13 + [1, 0]

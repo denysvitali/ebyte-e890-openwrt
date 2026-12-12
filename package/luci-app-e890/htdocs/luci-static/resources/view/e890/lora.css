@@ -211,3 +211,22 @@
 	row-gap: 12px;
 	margin-bottom: 0;
 }
+#e890-lora .lr-verify { margin-top: 8px; }
+#e890-lora .lr-verify strong { color: var(--lr-text); }
+#e890-lora .lr-diagnostics { border-top: 1px solid var(--lr-line); }
+#e890-lora .lr-diagnostics summary {
+	cursor: pointer;
+	color: var(--lr-brand);
+	font-weight: 600;
+	line-height: 44px;
+}
+#e890-lora .lr-readings { display: grid; gap: 10px; }
+#e890-lora .lr-stats.lr-diag {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-auto-flow: row;
+	padding: 10px;
+	margin: 0;
+	border-radius: 9px;
+	background: var(--lr-field);
+}
+#e890-lora .lr-diag strong { font-size: 14px; }
