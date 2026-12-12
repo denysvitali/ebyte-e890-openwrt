@@ -56,7 +56,7 @@ receive-only initialization on 868.1, 868.3 and 868.5 MHz. Success requires
 a running concentrator counter. RC2 alone did not pass the identification step.
 The pad selection fix is included from RC3 onward.
 
-## RC3 radio support
+## Radio support
 
 The kernel uses [OpenWrt's MT76x8 pinctrl support](https://github.com/openwrt/openwrt/blob/v25.12.6/target/linux/ramips/patches-6.12/809-pinctrl-mtmips-allow-mux-SDXC-pins-for-mt76x8.patch)
 to route SPI2 to digital pads. The receiver uses the same pinned HAL as
@@ -68,7 +68,7 @@ AS923-1, and IN865 have eight channels per plan. KR920 and RU864 have seven.
 US915 and AU915 support sub-bands 1 through 8. Presets use
 [The Things Network frequency plans](https://github.com/TheThingsNetwork/lorawan-frequency-plans)
 and the Semtech AS923 SX1250 example. Confirm these match the local server.
-There is no 500 kHz, FSK, GPS, fine timestamp or transmit path.
+There is no 500 kHz, FSK, GPS or fine timestamp support.
 
 The [LuCI app](package/luci-app-e890/) calls a scoped rpcd service. The
 receiver owns an exclusive lock and updates counters in RAM. The optional
@@ -78,14 +78,61 @@ does not prove delivery. Test a known node by comparing the channel, CRC
 and packet count with the server and checking the acknowledgment counter.
 Keep real gateway EUIs, packets and server settings private.
 
-Run the host tests and, after building, the MIPS loopback test with QEMU.
-The loopback test uses synthetic payloads. It checks CRC filters, status
-reports, acknowledgment matching, duplicates and timeout accounting.
+Run the host tests and, after building, the MIPS tests with QEMU. The
+tests use loopback, synthetic payloads and a simulated radio. They check
+CRC filters, status reports, acknowledgments, malformed requests, timing
+across counter wrap, power checks and airtime limits across restarts.
 
 ```sh
 sh package/e890-radio/tests/test-monitor.sh
-python3 -B package/e890-radio/tests/test-uplink.py "$work/openwrt-25.12.6"
+for test in package/e890-radio/tests/test-*.py; do
+    python3 -B "$test" "$work/openwrt-25.12.6"
+done
 ```
+
+## Experimental EU868 downlinks
+
+RC4 implements a subset of [Semtech UDP v2](https://github.com/Lora-net/sx1302_hal/blob/V2.1.0/packet_forwarder/PROTOCOL.md).
+The gateway sends PULL_DATA every ten seconds to a separate IPv4 UDP port
+on the uplink host, counts matching PULL_ACK responses and answers PULL_RESP
+with TX_ACK. UDP provides no server authentication or encryption. Use only
+a protected path to a trusted server. A server with access can request RF
+transmission. Keep it disabled on unverified hardware.
+
+The scheduler accepts one packet at a time on RF chain 0, timestamped
+80 ms to 10 s ahead of the concentrator clock. It supports inverted LoRa
+SF7–12 at 125 kHz, coding rate 4/5, explicit header and 6–16 preamble symbols.
+Immediate, GPS, other regions and unlisted frequencies are rejected.
+**Accepted** means the HAL accepted the schedule. **Sent** counts observed
+TX_EMITTING states, which polling may miss. Neither proves delivery.
+
+Before a bench test, verify the module band, antenna path, calibrated gain
+table for this exact board, network plan and applicable local operating
+limits. Use a suitable RF test setup. The image contains no transmit
+profile. Stop the service before changing its local configuration.
+The private, root-only UCI file `/etc/config/e890_tx` requires a
+`config transmitter 'main'` section with all fields below.
+
+| Field | Meaning |
+| --- | --- |
+| `enabled`, `region` | Explicit `1` and `EU868` |
+| `antenna_gain` | Nonnegative antenna gain in dBi, rounded up |
+| `max_eirp` | Site limit in whole dBm, capped at 14 |
+| `duty_permille` | Aggregate airtime fraction in thousandths, 1 to 10 |
+| `list frequency` | One integer Hz per allowed channel from the EU868 receive plan or 869525000 |
+| `list gain` | Measured conducted dBm, PA gain (0 or 1) and SX1250 power index (0–22) separated by colons, in strictly increasing power order |
+
+`e890-radio tx-profile` validates the format without accessing hardware.
+It cannot verify calibration. The server's requested EIRP minus antenna gain
+must exactly match a nonnegative gain row. All rows must respect the cap.
+A global airtime reservation in RAM survives service restarts and clears
+on reboot. These limits cannot establish regulatory compliance.
+
+With the receiver stopped and EU868 saved, enable forwarding in **Network
+server** and separately authorize downlinks. Save and start the receiver.
+Revoking downlinks in LuCI stops the service and disables automatic startup.
+Check pull acknowledgments and compare accepted requests with measurements
+on a suitable receiver. No real downlink or end-to-end join has been verified.
 
 ## Release and offline checks
 

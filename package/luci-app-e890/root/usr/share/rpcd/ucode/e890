@@ -15,6 +15,19 @@ function command(args) {
 	return json(data);
 }
 
+// A missing profile or an older radio binary must never grant TX permission.
+function tx_ready() {
+	let fd = popen('/usr/sbin/e890-radio tx-profile 2>/dev/null');
+	if (!fd) return false;
+	let data = fd.read('all');
+	if (fd.close() != 0 || !data) return false;
+	try {
+		return json(data).ready === true;
+	} catch (e) {
+		return false;
+	}
+}
+
 function plan(a) {
 	if (index(['EU868','US915','AU915','AS923','IN865','KR920','RU864'], a.region) < 0 ||
 	    !(a.subband >= 1 && a.subband <= 8) || type(a.public) != 'bool')
@@ -43,7 +56,11 @@ function status() {
 	s.forward = {
 		enabled: f.enabled == '1', host: f.host || '', port: +(f.port || 1700),
 		eui: f.eui || '', crc: +(f.crc || 1), interval: +(f.interval || 30),
-		active: !!n.active, sent: n.sent || 0, acked: n.acked || 0, failed: n.failed || 0
+		active: !!n.active, sent: n.sent || 0, acked: n.acked || 0, failed: n.failed || 0,
+		downlink: f.downlink == '1', down_port: +(f.down_port || 1700),
+		tx_ready: tx_ready(), down_active: !!n.down_active, pulls: n.pulls || 0,
+		pull_acks: n.pull_acks || 0, requests: n.requests || 0, accepted: n.accepted || 0,
+		rejected: n.rejected || 0, down_sent: n.down_sent || 0, last_result: n.last_result || ''
 	};
 	return s;
 }
@@ -57,24 +74,61 @@ function save(config, values) {
 }
 
 function service(action) {
-	if (init_action('e890-radio', action) != 0)
+	if (init_action('e890-radio', action) !== 0)
 		exit(UBUS_STATUS_UNKNOWN_ERROR);
 }
 
+function stop_receiver() {
+	service('stop');
+	save(radio, { enabled: 0 });
+}
+
 function forward(a) {
-	if (type(a.enabled) != 'bool' || type(a.host) != 'string' || type(a.eui) != 'string' ||
-	    (a.enabled && (!length(a.host) || !length(a.eui))) ||
-	    (length(a.eui) && !match(a.eui, /^[A-Fa-f0-9]{16}$/)) ||
-	    length(a.host) > 253 || !(a.port > 0 && a.port <= 65535) ||
-	    !(a.crc >= 1 && a.crc <= 7) || !(a.interval >= 10 && a.interval <= 3600))
+	let c = cursor();
+	let was_down = c.get(server, 'main', 'downlink') == '1';
+	let down = a.enabled && a.downlink;
+	let port = a.down_port ?? 1700;
+	if (type(a.enabled) != 'bool' ||
+	    (a.downlink != null && type(a.downlink) != 'bool') ||
+	    (down && (c.get(radio, 'main', 'region') != 'EU868' || !tx_ready())))
 		exit(UBUS_STATUS_INVALID_ARGUMENT);
-	if (length(a.host)) {
+
+	// A live worker keeps its configuration until stopped. Removing permission
+	// must shut it down even if the profile is now missing or the port invalid.
+	if (!down && !was_down && c.get(radio, 'main', 'enabled') == '1') {
+		let snapshot = readfile('/var/run/e890-forward.json');
+		if (snapshot)
+			was_down = !!json(snapshot).down_active;
+	}
+	if (!down && was_down) {
+		stop_receiver();
+		if (a.enabled)
+			save(server, { downlink: 0 });
+	}
+	if (!a.enabled) {
+		save(server, { enabled: 0, downlink: 0 });
+		return status();
+	}
+	if (type(a.host) != 'string' || type(a.eui) != 'string' ||
+	    !length(a.host) || !length(a.eui) ||
+	    !match(a.eui, /^[A-Fa-f0-9]{16}$/) ||
+	    length(a.host) > 253 || !(a.port > 0 && a.port <= 65535) ||
+	    !(port > 0 && port <= 65535) || !(a.crc >= 1 && a.crc <= 7) ||
+	    !(a.interval >= 10 && a.interval <= 3600))
+		exit(UBUS_STATUS_INVALID_ARGUMENT);
+	if (match(a.host, /^[0-9.]+$/)) {
+		let octets = split(a.host, '.');
+		if (length(octets) != 4) exit(UBUS_STATUS_INVALID_ARGUMENT);
+		for (let octet in octets)
+			if (!match(octet, /^(0|[1-9][0-9]{0,2})$/) || +octet > 255)
+				exit(UBUS_STATUS_INVALID_ARGUMENT);
+	} else {
 		for (let label in split(a.host, '.'))
 			if (!match(label, /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/))
 				exit(UBUS_STATUS_INVALID_ARGUMENT);
 	}
-	save(server, { enabled: a.enabled ? 1 : 0, host: a.host, port: a.port,
-		eui: a.eui, crc: a.crc, interval: a.interval });
+	save(server, { enabled: 1, host: a.host, port: a.port,
+		eui: a.eui, crc: a.crc, interval: a.interval, downlink: down ? 1 : 0, down_port: port });
 	return status();
 }
 
@@ -88,18 +142,19 @@ return { 'e890.lora': {
 	} },
 	start: { args: selection, call: function(req) {
 		let p = plan(req.args);
-		if (p.error) exit(UBUS_STATUS_INVALID_ARGUMENT);
+		let f = cursor().get_all(server, 'main') || {};
+		if (p.error || (f.downlink == '1' && (f.enabled != '1' || p.region != 'EU868' || !tx_ready())))
+			exit(UBUS_STATUS_INVALID_ARGUMENT);
 		save(radio, { enabled: 1, region: p.region, subband: p.subband, public: p.public ? 1 : 0 });
 		service('restart');
 		return status();
 	} },
 	stop: { call: function() {
-		save(radio, { enabled: 0 });
-		service('stop');
+		stop_receiver();
 		return status();
 	} },
 	forward: {
-		args: { enabled: false, host: '', port: 0, eui: '', crc: 0, interval: 0 },
+		args: { enabled: false, host: '', port: 0, eui: '', crc: 0, interval: 0, downlink: false, down_port: 1700 },
 		call: req => forward(req.args)
 	}
 } };

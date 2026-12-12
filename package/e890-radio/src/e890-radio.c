@@ -12,6 +12,7 @@
 #include <unistd.h>
 #include "monitor.h"
 #include "uplink.h"
+#include "downlink.h"
 #include "loragw_reg.h"
 #include "loragw_sx1302.h"
 
@@ -176,6 +177,7 @@ static int configure(const struct channel_plan *p)
         return -1;
     for (unsigned i = 0; i < 2; ++i) {
         rf.freq_hz = p->center[i];
+        rf.tx_enable = i == 0 && downlink_ready();
         if (lgw_rxrf_setconf(i, &rf))
             return -1;
     }
@@ -215,7 +217,10 @@ static const char *receive_loop(struct monitor *m, uint32_t counter)
             add_sample(m, now, pkt->if_chain, crc, pkt->datarate, pkt->rssis, pkt->snr);
             uplink_receive(pkt);
         }
-        uplink_poll();
+        if (!downlink_poll())
+            return "spi";
+        if (!stopping)
+            uplink_poll();
         if (now - last >= 2) {
             uint32_t next;
             if (lgw_get_instcnt(&next) || next == counter)
@@ -234,6 +239,9 @@ static const char *receive_loop(struct monitor *m, uint32_t counter)
 
 static const char *start_rx(struct monitor *m, bool continuous)
 {
+    if (continuous && uplink_prepare() &&
+        (strcmp(m->plan.name, "EU868") || !downlink_configure()))
+        return "config";
     if (configure(&m->plan) || lgw_start())
         return "init";
     uint32_t before, after;
@@ -263,10 +271,14 @@ int main(int argc, char **argv)
     bool init = argc == 2 && !strcmp(argv[1], "init-eu868");
     bool plan = argc == 5 && !strcmp(argv[1], "plan");
     bool run = argc == 5 && !strcmp(argv[1], "receive");
+    if (argc == 2 && !strcmp(argv[1], "tx-profile")) {
+        puts(downlink_profile() ? "{\"ready\":true}" : "{\"ready\":false}");
+        return 0;
+    }
     if (argc == 2 && !strcmp(argv[1], "status"))
         return show_status();
     if (!probe && !json && !init && !plan && !run) {
-        fputs("Usage: e890-radio probe | probe-json | init-eu868 | status | "
+        fputs("Usage: e890-radio probe | probe-json | init-eu868 | status | tx-profile | "
               "{plan|receive} REGION SUBBAND PUBLIC\n", stderr);
         return 2;
     }

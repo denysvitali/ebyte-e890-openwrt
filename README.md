@@ -8,7 +8,8 @@ One E890 gateway booted RC1 and passed Wi-Fi client, DHCP and SSH tests.
 adds LuCI and SPI diagnostics. It passed the RC1 upgrade validator in
 test mode. [RC3](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc3)
 adds a mobile dashboard and a LoRa receiver with optional
-Semtech UDP uplinks. A running RC1 unit with the new components passed radio
+Semtech UDP uplinks. RC4 adds experimental scheduled EU868 downlinks,
+disabled by default. A running RC1 unit with the new components passed radio
 initialization. Firmware boot, RF reception from a known node, persistence
 and recovery require separate tests. Do not install these images from the
 stock web interface.
@@ -19,7 +20,7 @@ See the [build and test guide](BUILD.md) and
 See [DEVICE.md](DEVICE.md) for the inventory procedure and current evidence.
 Read [AGENTS.md](AGENTS.md) before contributing.
 
-## LoRa on RC3
+## LoRa on RC3 and later
 
 Open **LoRa** in LuCI. On phones the bottom bar links directly to Overview,
 LoRa and Wi-Fi. **More** opens the other LuCI pages. On the overview, tap a
@@ -42,10 +43,15 @@ The receiver and forwarding both default to off in the images. Without
 forwarding, only aggregate statistics and recent radio measurements are
 retained in RAM. Enabled forwarding sends packet data and metadata over
 unencrypted Semtech UDP. Use a trusted path. No network server is preset.
-The gateway implements uplinks only. Downlinks, RF transmission and join
-accepts are unavailable. See [radio coverage and tests](BUILD.md#rc3-radio-support).
 
-## LuCI on RC2 and RC3
+RC3 supports uplinks only. In RC4, **Network server** also shows downlink
+requests, rejections and observed transmissions. The transmit control stays
+locked without a local power profile. No calibration or server is supplied.
+The downlink path has only been tested with a simulated radio. See
+[radio coverage and tests](BUILD.md#radio-support) and
+[downlink limits](BUILD.md#experimental-eu868-downlinks).
+
+## LuCI on RC2 and later
 
 On an isolated Ethernet connection, open [LuCI](https://192.168.1.1/).
 The gateway generates a self-signed certificate. Verify it over the trusted

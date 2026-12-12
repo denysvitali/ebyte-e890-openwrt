@@ -30,3 +30,6 @@ known_hosts*
 /openwrt/
 /build/
 /artifacts/
+
+# Local transmitter calibration
+e890_tx

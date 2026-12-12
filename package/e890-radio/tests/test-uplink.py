@@ -4,6 +4,7 @@ import base64
 import json
 import os
 from pathlib import Path
+import select
 import shutil
 import socket
 import subprocess
@@ -17,11 +18,31 @@ staging, = tree.glob("staging_dir/target-*_musl/usr")
 hal, = tree.glob("build_dir/target-*/sx1302_hal-*/libloragw/inc")
 root, = tree.glob("build_dir/target-*/root-ramips")
 qemu = shutil.which("qemu-mipsel-static") or "qemu-mipsel"
-fixture = """
+fixture = r"""
+#include <assert.h>
+#include <string.h>
 #include <unistd.h>
 #include "uplink.h"
+#include "downlink.h"
+static bool ready;
+static unsigned emitted;
+bool downlink_ready(void) { return ready; }
+unsigned downlink_sent(void) { return emitted; }
+const char *downlink_handle(const char *json, size_t length) {
+    assert(ready && length == strlen(json) && length <= 1024);
+    if (!strcmp(json, "{\"txpk\":{}}")) return "NONE";
+    if (!strcmp(json, "{\"txpk\":{\"test\":1}}")) {
+        ++emitted;
+        return "NONE";
+    }
+    if (!strcmp(json, "{\"txpk\":{\"powe\":99}}")) return "TX_POWER";
+    return "TOO_LATE";
+}
 int main(int argc, char **argv) {
-    (void)argv;
+    assert(argc == 3);
+    bool requested = uplink_prepare();
+    assert(requested == !strcmp(argv[2], "requested"));
+    ready = strcmp(argv[1], "blocked") != 0;
     uplink_init();
     struct lgw_pkt_rx_s p = {
         .modulation = MOD_LORA, .bandwidth = BW_125KHZ, .datarate = DR_LORA_SF7,
@@ -32,7 +53,7 @@ int main(int argc, char **argv) {
     p.status = STAT_CRC_OK; uplink_receive(&p);
     p.status = STAT_CRC_BAD; uplink_receive(&p);
     p.status = STAT_NO_CRC; uplink_receive(&p);
-    if (argc > 1) return 0;
+    if (strcmp(argv[1], "run")) return 0;
     for (int i = 0; i < 500; ++i) {
         usleep(30000);
         uplink_poll();
@@ -41,12 +62,15 @@ int main(int argc, char **argv) {
 }
 """
 
-with tempfile.TemporaryDirectory() as path, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+with tempfile.TemporaryDirectory() as path, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp, \
+        socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as down:
     work = Path(path)
     config = work / "e890_forward"
     status = work / "counters.json"
     udp.bind(("127.0.0.1", 0))
+    down.bind(("127.0.0.1", 0))
     port = udp.getsockname()[1]
+    down_port = down.getsockname()[1]
     eui = bytes(range(8))
     subprocess.run([
         cc, "-Os", "-Wall", "-Wextra", "-Werror", f"-I{src}", f"-I{hal}",
@@ -56,7 +80,7 @@ with tempfile.TemporaryDirectory() as path, socket.socket(socket.AF_INET, socket
     ], input=fixture, text=True, check=True, env=dict(os.environ, STAGING_DIR=str(tree / "staging_dir")))
     command = [qemu, "-cpu", "24KEc", "-L", root, work / "test"]
 
-    def configure(enabled, mask):
+    def configure(enabled, mask, downlink=0, dest=down_port):
         config.write_text(f"""config forward 'main'
     option enabled '{enabled}'
     option host '127.0.0.1'
@@ -64,6 +88,8 @@ with tempfile.TemporaryDirectory() as path, socket.socket(socket.AF_INET, socket
     option eui '{eui.hex()}'
     option interval '10'
     option crc '{mask}'
+    option downlink '{downlink}'
+    option down_port '{dest}'
 """)
 
     def receive():
@@ -72,16 +98,23 @@ with tempfile.TemporaryDirectory() as path, socket.socket(socket.AF_INET, socket
         return json.loads(raw[12:]), peer, raw[:3] + bytes([1])
 
     udp.settimeout(1)
+    down.settimeout(1)
     for enabled, mask in ((0, 1), (1, 0), (1, 8)):
-        configure(enabled, mask)
-        subprocess.run(command + ["once"], check=True, timeout=5)
+        configure(enabled, mask, 1)
+        subprocess.run(command + ["once", "disabled"], check=True, timeout=5)
         assert not status.exists()
-    configure(1, 7)
-    subprocess.run(command + ["once"], check=True, timeout=5)
-    assert "stat" in receive()[0]
-    assert [receive()[0]["rxpk"][0]["stat"] for _ in range(3)] == [1, -1, 0]
-    configure(1, 1)
-    proc = subprocess.Popen(command)
+    for enabled, dest, mode, expected in ((0, down_port, "once", "disabled"),
+                                          (1, 0, "once", "disabled"),
+                                          (1, down_port, "blocked", "requested")):
+        configure(1, 7, enabled, dest)
+        subprocess.run(command + [mode, expected], check=True, timeout=5)
+        assert "stat" in receive()[0]
+        assert [receive()[0]["rxpk"][0]["stat"] for _ in range(3)] == [1, -1, 0]
+        assert not json.loads(status.read_text())["down_active"]
+        assert not select.select([down], [], [], 0)[0]
+
+    configure(1, 1, 1)
+    proc = subprocess.Popen(command + ["run", "requested"])
     try:
         first, peer, ack = receive()
         assert "stat" in first
@@ -95,13 +128,44 @@ with tempfile.TemporaryDirectory() as path, socket.socket(socket.AF_INET, socket
             udp.sendto(invalid, peer)
         with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as other:
             other.sendto(ack, peer)  # matching token, wrong peer
+
+        pull, client = down.recvfrom(1024)
+        assert client != peer and pull[0] == 2 and pull[3:] == bytes([2]) + eui
+        reply = pull[:3] + bytes([4])
+        down.sendto(reply[:2] + bytes([reply[2] ^ 1, 4]), client)
+        down.sendto(reply + b"x", client)
+        down.sendto(reply, client)
+        down.sendto(reply, client)
+        udp.sendto(bytes([2, 1, 2, 3]) + b'{"txpk":{}}', client)  # wrong peer
+        down.sendto(bytes([1, 1, 2, 3]) + b'{"txpk":{}}', client)  # wrong version
+        for token, (body, result) in enumerate([
+            (b'{"txpk":{}}', "NONE"),
+            (b'{"txpk":{"test":1}}', "NONE"),
+            (b'{"txpk":{}}\0{}', "INVALID"),
+            (b'{' + b' ' * 1022 + b'}' + b' ', "INVALID"),
+            (b'{"txpk":{"late":1}}', "TOO_LATE"),
+            (b'{"txpk":{"powe":99}}', "TX_POWER"),
+        ]):
+            prefix = bytes([2, 7, token])
+            down.sendto(prefix + bytes([3]) + body, client)
+            raw, addr = down.recvfrom(1024)
+            assert addr == client and raw[:12] == prefix + bytes([5]) + eui
+            assert json.loads(raw[12:]) == {"txpk_ack": {"error": result}}
+
         udp.settimeout(13)
         stat = receive()[0]["stat"]
-        assert [stat[k] for k in ("rxnb", "rxok", "rxfw", "ackr", "txnb", "dwnb")] == [3, 1, 1, 50, 0, 0]
+        assert [stat[k] for k in ("rxnb", "rxok", "rxfw", "ackr", "txnb", "dwnb")] == [3, 1, 1, 50, 1, 6]
+        keepalive, addr = down.recvfrom(1024)
+        assert client == addr and keepalive[0] == 2 and keepalive[3:] == bytes([2]) + eui
         counters = json.loads(status.read_text())
-        assert set(counters) == {"active", "sent", "acked", "failed"}
+        assert set(counters) == {"active", "sent", "acked", "failed", "down_active", "pulls",
+                                 "pull_acks", "requests", "accepted", "rejected", "down_sent",
+                                 "last_result"}
         assert counters["active"] and counters["acked"] == counters["failed"] == 1
+        assert counters["down_active"] and counters["pull_acks"] == counters["down_sent"] == 1
+        assert counters["requests"] == 6 and counters["accepted"] == 2 and counters["rejected"] == 4
+        assert counters["last_result"] == "TX_POWER"
     finally:
         proc.terminate()
         proc.wait(timeout=5)
-    print("Semtech UDP loopback, CRC filtering, stats, ACK validation and timeout passed")
+    print("Semtech UDP loopback, CRC filters, ACKs, timeouts and mock downlink passed")

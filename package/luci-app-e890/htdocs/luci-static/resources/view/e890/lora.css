@@ -203,3 +203,11 @@
 	background: var(--lr-brand);
 	min-height: 1px;
 }
+#e890-lora .lr-gate { padding-top: 8px; }
+#e890-lora .lr-gate p { margin-bottom: 14px; }
+#e890-lora .lr-down {
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	grid-auto-flow: row;
+	row-gap: 12px;
+	margin-bottom: 0;
+}

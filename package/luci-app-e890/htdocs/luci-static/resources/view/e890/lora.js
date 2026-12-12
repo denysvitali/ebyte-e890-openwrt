@@ -13,7 +13,7 @@ const preview = endpoint('plan', settings);
 const start = endpoint('start', settings);
 const stop = endpoint('stop');
 const probe = endpoint('probe');
-const forward = endpoint('forward', ['enabled', 'host', 'port', 'eui', 'crc', 'interval']);
+const forward = endpoint('forward', ['enabled', 'host', 'port', 'eui', 'crc', 'interval', 'downlink', 'down_port']);
 
 const errors = {
 	board: _('This board does not match the E890 profile.'),
@@ -121,64 +121,119 @@ function serverForm(save, readonly) {
 	const eui = input({ maxlength: 16, spellcheck: 'false', autocapitalize: 'none' });
 	const interval = input({ type: 'number', min: 10, max: 3600, required: '' });
 	const crc = [1, 2, 4].map(value => input({ type: 'checkbox', value }));
+	const downlink = input({ type: 'checkbox' });
+	const downPort = input({ type: 'number', min: 1, max: 65535, required: '' });
+	const help = E('p');
+	const downState = E('p');
+	const downStats = E('div', { class: 'lr-stats lr-down' });
+	const last = E('p');
 	const message = E('p', { role: 'status' });
 	const submit = E('button', { type: 'submit', class: 'lr-primary' }, [_('Save settings')]);
 	const stats = E('div', { class: 'lr-stats' });
 	const state = E('p');
-	let dirty = false;
+	let dirty = false, locked = true, eu = false, current;
 
 	const form = E('form', { class: 'lr-stack' }, [
 		E('label', { class: 'lr-check' }, [enabled, _('Forward uplinks to this server')]),
-		E('p', { class: 'lr-note' }, [_('Semtech UDP sends packet payloads and radio metadata without transport encryption. Use a trusted network or VPN. Downlinks and transmission are disabled.')]),
+		E('p', { class: 'lr-note' }, [_('Semtech UDP sends packet payloads and radio metadata without transport encryption. Use a trusted network or VPN.')]),
 		field(_('Hostname or IPv4 address'), host),
 		field(_('Gateway EUI · 16 hex digits'), eui),
-		E('div', { class: 'lr-pair' }, [field(_('UDP port'), port), field(_('Status interval (s)'), interval)]),
+		E('div', { class: 'lr-pair' }, [field(_('Uplink UDP port'), port), field(_('Status interval (s)'), interval)]),
 		E('fieldset', [E('legend', [_('Forward packets with')]),
 			...[_('Valid CRC'), _('CRC errors'), _('No CRC')].map((label, i) =>
 				E('label', { class: 'lr-check' }, [crc[i], label]))]),
+		E('fieldset', { class: 'lr-gate' }, [
+			E('legend', [_('EU868 downlinks')]),
+			E('label', { class: 'lr-check' }, [downlink, _('Allow radio transmissions')]),
+			help, field(_('Downlink UDP port'), downPort)
+		]),
 		submit, message
 	]);
+
+	function gates() {
+		const allowed = enabled.checked && eu && current?.tx_ready;
+		for (const item of [host, eui, port, interval, ...crc]) item.disabled = locked || !enabled.checked;
+		// A lost profile must never leave a checked permission impossible to revoke.
+		downlink.disabled = locked || (!allowed && !downlink.checked);
+		downPort.disabled = locked || !downlink.checked || !allowed;
+		help.className = downlink.checked ? 'lr-note' : '';
+		help.textContent = (current?.downlink || current?.down_active) && !downlink.checked
+			? _('Saving stops the receiver and disables automatic startup immediately.')
+			: !eu ? _('The saved and selected channel plans must both be EU868. Disable downlinks before changing regions.')
+			: !current?.tx_ready ? _('A verified local transmit power profile is required. This page cannot create one.')
+			: !enabled.checked ? _('Enable forwarding before allowing server downlinks.')
+			: _('This permits the configured server to request over-the-air transmissions. Semtech UDP does not authenticate the server.');
+	}
+
 
 	form.addEventListener('input', () => {
 		dirty = true;
 		message.textContent = '';
+		if (!enabled.checked) downlink.checked = false;
+		gates();
 	});
 	form.addEventListener('submit', async ev => {
 		ev.preventDefault();
+		if (locked) return;
 		const name = host.value.trim(), id = eui.value.trim();
 		const mask = crc.reduce((bits, item) => item.checked ? bits | +item.value : bits, 0);
-		if ((name || enabled.checked) && !validHost(name)) {
+		if (enabled.checked && !validHost(name)) {
 			message.textContent = _('Enter a DNS name or IPv4 address without a scheme or port.');
 			host.focus();
-		} else if ((id || enabled.checked) && !/^[0-9a-fA-F]{16}$/.test(id)) {
+		} else if (enabled.checked && !/^[0-9a-fA-F]{16}$/.test(id)) {
 			message.textContent = _('Enter all 16 hexadecimal digits of the gateway EUI without separators.');
 			eui.focus();
-		} else if (!mask) {
+		} else if (enabled.checked && !mask) {
 			message.textContent = _('Choose at least one packet type.');
 			crc[0].focus();
+		} else if (downlink.checked && (!enabled.checked || !eu || !current.tx_ready)) {
+			message.textContent = _('Disable radio transmissions to save these settings.');
 		} else {
+			if (downlink.checked && !window.confirm(_('Allow this server to request EU868 radio transmissions? Only approve a trusted server on a protected network.'))) return;
+			const revoke = (current.downlink || current.down_active) && !downlink.checked;
 			message.textContent = _('Saving…');
-			const saved = await save(enabled.checked, name, +port.value, id, mask, +interval.value);
+			const saved = await save(enabled.checked, name, +port.value, id, mask, +interval.value,
+				downlink.checked, downlink.checked ? +downPort.value : current.down_port || 1700);
 			dirty = !saved;
-			message.textContent = saved ? _('Saved. Changes take effect the next time the receiver starts.') : _('Could not save settings. Check the fields and retry.');
+			message.textContent = !saved ? _('Could not save settings. Check the fields and retry.') :
+				revoke ? _('Downlinks disabled. The receiver is stopped.') :
+				_('Saved. Changes take effect the next time the receiver starts.');
 		}
 	});
 
 	return {
-		nodes: [panel(_('Network server'), [form]), panel(_('Uplink delivery'), [state, stats,
-			E('p', [_('Counts cover the current receiver session. An acknowledgement means the server replied to the UDP message.')])])],
-		update(f, locked) {
+		nodes: [panel(_('Network server'), [form]), E('div', { class: 'lr-stack' }, [
+			panel(_('Uplink delivery'), [state, stats,
+				E('p', [_('Counts cover the current receiver session. An acknowledgement means the server replied to the UDP message.')])]),
+			panel(_('Downlink activity'), [downState, downStats, last,
+				E('p', [_('Accepted requests have been scheduled. A sent packet does not confirm delivery to an end device.')])])
+		])],
+		update(f, busy, eu868) {
+			current = f;
+			eu = eu868;
+			locked = busy || readonly || !f;
 			if (f && !dirty) {
 				enabled.checked = !!f.enabled;
+				downlink.checked = !!f.downlink;
+				downPort.value = f.down_port ?? 1700;
 				host.value = f.host || '';
 				eui.value = f.eui || '';
 				port.value = f.port ?? 1700;
 				interval.value = f.interval ?? 30;
 				crc.forEach(item => item.checked = !!((f.crc ?? 1) & +item.value));
 			}
-			for (const item of form.elements) item.disabled = locked || readonly || !f;
+			for (const item of form.elements) item.disabled = locked;
+			gates();
 			state.textContent = !f ? _('Forwarding status unavailable') :
 				f.active ? _('Forwarding active') : f.enabled ? _('Enabled for the next start') : _('Forwarding disabled');
+			downState.textContent = !f ? _('Downlink status unavailable') :
+				f.down_active ? _('Downlink socket active') : !f.downlink ? _('Downlinks disabled') :
+				!f.tx_ready || !eu ? _('Downlinks blocked. Check the channel plan and power profile.') : _('Downlinks configured');
+			downStats.replaceChildren(metric(_('Polls'), f?.pulls), metric(_('Poll replies'), f?.pull_acks),
+				metric(_('Requests'), f?.requests), metric(_('Accepted'), f?.accepted),
+				metric(_('Rejected'), f?.rejected), metric(_('Sent'), f?.down_sent));
+			const result = f?.last_result;
+			last.textContent = result ? _('Last request · %s').format(result === 'NONE' ? _('Scheduled') : result) : _('No requests this session.');
 			stats.replaceChildren(metric(_('Sent'), f?.sent), metric(_('Acknowledged'), f?.acked), metric(_('Failed'), f?.failed));
 		}
 	};
@@ -207,7 +262,10 @@ return view.extend({
 		const totals = E('div');
 		const active = E('span', { class: 'lr-region' });
 		const check = button(_('Check radio'), () => run(probe));
-		const enable = button(_('Start receiver'), () => run(start, ...selection()), 'lr-primary');
+		const enable = button(_('Start receiver'), () => {
+			if (latest?.forward?.downlink && !window.confirm(_('Start with EU868 radio transmissions enabled for the configured network server?'))) return;
+			return run(start, ...selection());
+		}, 'lr-primary');
 		const disable = button(_('Stop receiver'), () => run(stop), 'lr-stop');
 		const server = serverForm((...params) => run(forward, ...params), readonly);
 		let latest, lastProbe, busy, draft, previewData, generation = 0, request = 0;
@@ -228,7 +286,7 @@ return view.extend({
 			group.hidden = !['US915', 'AU915'].includes(region.value);
 			draft = true;
 			previewData = null;
-			drawChannels();
+			update(latest);
 			const token = ++request;
 			const result = await preview(...selection()).catch(() => null);
 			if (token !== request || !draft) return;
@@ -250,7 +308,9 @@ return view.extend({
 			}
 			for (const item of [region, subband, network]) item.disabled = locked || listening;
 			enable.hidden = listening || readonly;
-			enable.disabled = locked || !region.value || !s.spi2;
+			const eu = s?.region === 'EU868' && region.value === 'EU868';
+			const blocked = s?.forward?.downlink && (!eu || !s.forward.tx_ready || !s.forward.enabled);
+			enable.disabled = locked || !region.value || !s.spi2 || blocked;
 			enable.textContent = busy === start ? _('Starting…') : s?.enabled ? _('Restart receiver') : _('Start receiver');
 			disable.hidden = readonly || !(listening || s?.enabled);
 			disable.disabled = locked;
@@ -274,14 +334,17 @@ return view.extend({
 				E('span', { class: available ? 'lr-ok' : '' }, [name + ' · ' + (!s ? '—' : available ? _('bound') : _('missing'))])));
 			diagnosis.textContent = !s ? _('Cannot reach the radio service. Retrying…') :
 				!s.spi2 ? errors.spi : issue ? errors[issue] || _('Radio check failed.') :
-				running ? _('Listening for %s. Receive only.').format(duration(s.uptime)) :
+				running ? _('Listening for %s.').format(duration(s.uptime)) :
 				listening ? _('Starting the radio…') : chip ? _('Radio identified. Choose a matching channel plan.') :
 				_('The SPI driver is bound. Check the radio to identify the chip.');
 			totals.replaceChildren(...traffic(s || {}, running));
 			drawChannels();
-			outbound.textContent = s?.forward?.active ? _('Uplinks are being forwarded over unencrypted UDP.') :
+			outbound.textContent = blocked ? _('Disable downlinks in Network server before starting with this configuration.') :
+				s?.forward?.down_active ? _('Downlinks are active over unencrypted UDP. Stop the receiver to end this session.') :
+				s?.forward?.downlink ? _('Starting permits radio transmissions requested by the server over unencrypted UDP.') :
+				s?.forward?.active ? _('Uplinks are being forwarded over unencrypted UDP.') :
 				s?.forward?.enabled ? _('Starting the receiver will forward uplinks to the configured server over unencrypted UDP.') : '';
-			server.update(s?.forward, locked);
+			server.update(s?.forward, locked, eu);
 		}
 
 		async function run(action, ...params) {

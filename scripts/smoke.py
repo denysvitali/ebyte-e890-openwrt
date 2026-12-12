@@ -61,6 +61,7 @@ def smoke(release, work):
     check(not any(name.endswith(("_host_key", "authorized_keys")) for name in files),
           "unexpected embedded SSH keys")
     extra = ()
+    check("etc/config/e890_tx" not in files, "unexpected transmitter profile")
     if "usr/sbin/e890-radio" in files:
         for link, target in [
             ("etc/rc.d/S48e890-spi", "../init.d/e890-spi"),
@@ -74,6 +75,16 @@ def smoke(release, work):
                  "www/luci-static/ridge/ridge.svg")
         ridge = "usr/share/ucode/luci/template/themes/ridge"
         if "etc/init.d/e890-radio" in files:
+            if b"tx-profile" in files["usr/sbin/e890-radio"]:
+                check(b"option downlink '0'" in files["etc/config/e890_forward"], "downlink default")
+                for prefix in ("lib/libuci.so.", "lib/libubox.so.", "usr/lib/libjson-c.so."):
+                    lib, = [name for name in files if name.startswith(prefix) and
+                            files[name].startswith(b"\x7fELF")]
+                    extra += (lib,)
+                check(files["usr/lib/libjson-c.so.5"].rstrip(b"\0") == Path(lib).name.encode(),
+                      "json-c library link")
+                (work / "usr/lib").mkdir(parents=True)
+                (work / "usr/lib/libjson-c.so.5").symlink_to(Path(lib).name)
             for link, target in [("etc/rc.d/S95e890-radio", "../init.d/e890-radio"),
                                  (ridge + "/header.ut", "../bootstrap/header.ut"),
                                  (ridge + "/sysauth.ut", "../bootstrap/sysauth.ut")]:
@@ -109,6 +120,9 @@ def run_mips(work):
     for script in SCRIPTS:
         subprocess.run(busybox + ["sh", "-n", work / script], check=True)
     subprocess.run(emulator + [work / "usr/sbin/dropbear", "-V"], check=True)
+    if (work / "usr/lib/libjson-c.so.5").exists():
+        profile = subprocess.check_output(emulator + [work / "usr/sbin/e890-radio", "tx-profile"])
+        check(profile.strip() == b'{"ready":false}', "expected disabled transmitter")
     # Exercise the installed board case with stub UCI functions, offline.
     script = (work / SCRIPTS[0]).read_text().split("ramips_setup_interfaces()", 1)[1]
     script = script.split("ramips_setup_macs()", 1)[0]

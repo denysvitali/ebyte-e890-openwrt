@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=e890-radio
 PKG_VERSION:=2.1.0
-PKG_RELEASE:=2
+PKG_RELEASE:=3
 PKG_SOURCE:=sx1302_hal-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/Lora-net/sx1302_hal/tar.gz/refs/tags
 PKG_SOURCE_URL_FILE:=V$(PKG_VERSION)
@@ -17,7 +17,7 @@ define Package/e890-radio
   SECTION:=utils
   CATEGORY:=Utilities
   TITLE:=E890 SPI binding and SX1302 family receiver
-  DEPENDS:=+kmod-spi-dev +kmod-spi-gpio +libuci +libubox
+  DEPENDS:=+kmod-spi-dev +kmod-spi-gpio +libuci +libubox +libjson-c
 endef
 
 HAL_FLAGS:=CROSS_COMPILE="$(TARGET_CROSS)" CFLAGS="$(TARGET_CFLAGS) -std=c99 -Iinc -I. -I../libtools/inc"
@@ -32,8 +32,9 @@ define Build/Compile
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) \
 		-I$(PKG_BUILD_DIR)/libloragw/inc -I$(PKG_BUILD_DIR)/libtools/inc \
 		$(CURDIR)/src/e890-radio.c $(CURDIR)/src/monitor.c $(CURDIR)/src/uplink.c \
+		$(CURDIR)/src/downlink.c $(CURDIR)/src/txparse.c \
 		$(PKG_BUILD_DIR)/libloragw/libloragw.a \
-		$(PKG_BUILD_DIR)/libtools/libtinymt32.a -luci -lubox -pthread -lm -o $(PKG_BUILD_DIR)/e890-radio
+		$(PKG_BUILD_DIR)/libtools/libtinymt32.a -luci -lubox -ljson-c -pthread -lm -o $(PKG_BUILD_DIR)/e890-radio
 endef
 
 define Package/e890-radio/install
