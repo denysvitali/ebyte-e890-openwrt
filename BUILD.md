@@ -98,8 +98,8 @@ from commit `70f2727`. The downloaded assets matched the release checksums.
 The published images passed the offline checks and MIPS userspace smoke
 test. The emulated LAN case selected `eth0`. Dropbear 2025.89 completed
 loopback key exchange using its fallback after the host could not directly
-re-execute the MIPS binary. Native process startup, authentication, physical
-networking, radio operation and recovery still need hardware tests.
+re-execute the MIPS binary. See the [hardware observations](DEVICE.md#rc1-observations)
+for the subsequent live SSH test and outstanding peripheral checks.
 The RAM image expands to 9,737,146 bytes before unpacking the initramfs.
 Confirm the bootloader can decompress this much data before a RAM test.
 

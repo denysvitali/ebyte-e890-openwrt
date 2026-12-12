@@ -75,8 +75,21 @@ See the [stock validation result](BUILD.md#stock-upgrade-validation) and
 On the booted gateway, the operator confirmed that Linux registered
 `phy0`, configured `radio0` for 2.4 GHz and completed MT7628 Wi-Fi
 firmware initialization. The kernel also reported the firmware partition
-from `0x50000` to `0x2000000`. Association and DHCP require a configured
-[Wi-Fi client](README.md#join-a-wi-fi-network-on-rc1).
+from `0x50000` to `0x2000000`. A [Wi-Fi client](README.md#join-a-wi-fi-network-on-rc1)
+on the test unit associated, obtained a DHCP lease and accepted SSH.
+Live checks confirmed OpenWrt 25.12.6, Linux 6.12.112, board ID
+`ebyte,e890` and a writable JFFS2 overlay. Persistence across a restart
+and recovery remain untested.
+
+Linux registered `spi1.0` under `spi-aux` and `spi2.0` under `spi-lora`.
+The `spidev` module was loaded, but neither peripheral had a bound driver
+or a character device. The RC1 device tree uses `linux,spidev`, which
+is absent from the 6.12.112 driver's device tree match table. The LoRa
+concentrator has yet to be identified or tested.
+
+The SPI NOR driver warned about unexpected reset recovery when entering
+four-byte address mode. RC1 declares `broken-flash-reset`. Verify flash
+reset wiring and bootloader handling before changing that property.
 
 ## Optional running-system inventory
 
