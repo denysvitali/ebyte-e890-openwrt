@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: GPL-2.0-only
+#include "mt7628an.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
+
+/ {
+	compatible = "ebyte,e890", "mediatek,mt7628an-soc";
+	model = "Ebyte E890 LG12 (32M)";
+
+	aliases {
+		led-boot = &led_sys;
+		led-failsafe = &led_sys;
+		led-running = &led_sys;
+		led-upgrade = &led_sys;
+		spi0 = &spi0;
+		spi1 = &aux_spi;
+		spi2 = &lora_spi;
+	};
+
+	memory@0 {
+		device_type = "memory";
+		reg = <0 0x8000000>;
+	};
+
+	keys {
+		compatible = "gpio-keys-polled";
+		poll-interval = <20>;
+		reset {
+			label = "reset";
+			gpios = <&gpio 37 GPIO_ACTIVE_HIGH>;
+			linux,code = <KEY_RESTART>;
+		};
+	};
+
+	leds {
+		compatible = "gpio-leds";
+		led_sys: sys {
+			label = "green:sys";
+			gpios = <&gpio 39 GPIO_ACTIVE_LOW>;
+		};
+		wlan {
+			label = "green:wlan";
+			gpios = <&gpio 44 GPIO_ACTIVE_LOW>;
+		};
+		wan {
+			label = "green:wan";
+			gpios = <&gpio 43 GPIO_ACTIVE_LOW>;
+		};
+		link {
+			label = "green:link";
+			gpios = <&gpio 42 GPIO_ACTIVE_LOW>;
+		};
+		lora-rx {
+			label = "green:lorarx";
+			gpios = <&gpio 41 GPIO_ACTIVE_LOW>;
+		};
+		lora-tx {
+			label = "green:loratx";
+			gpios = <&gpio 40 GPIO_ACTIVE_LOW>;
+		};
+	};
+
+	aux_spi: spi-aux {
+		compatible = "spi-gpio";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		num-chipselects = <1>;
+		cs-gpios = <&gpio 2 GPIO_ACTIVE_LOW>;
+		sck-gpios = <&gpio 3 GPIO_ACTIVE_HIGH>;
+		mosi-gpios = <&gpio 1 GPIO_ACTIVE_HIGH>;
+		miso-gpios = <&gpio 0 GPIO_ACTIVE_HIGH>;
+
+		spidev@0 {
+			compatible = "linux,spidev";
+			reg = <0>;
+			spi-max-frequency = <4000000>;
+		};
+	};
+
+	lora_spi: spi-lora {
+		compatible = "spi-gpio";
+		#address-cells = <1>;
+		#size-cells = <0>;
+		num-chipselects = <1>;
+		cs-gpios = <&gpio 14 GPIO_ACTIVE_LOW>;
+		sck-gpios = <&gpio 15 GPIO_ACTIVE_HIGH>;
+		mosi-gpios = <&gpio 17 GPIO_ACTIVE_HIGH>;
+		miso-gpios = <&gpio 16 GPIO_ACTIVE_HIGH>;
+
+		spidev@0 {
+			compatible = "linux,spidev";
+			reg = <0>;
+			spi-max-frequency = <10000000>;
+		};
+	};
+};
+
+&state_default {
+	gpio {
+		groups = "gpio", "spi cs1", "p1led_an", "p2led_an", "p3led_an",
+			"p4led_an", "refclk", "wdt", "wled_an", "i2c", "perst",
+			"pwm1", "pwm0", "i2s", "spis";
+		function = "gpio";
+	};
+};
+
+&spi0 {
+	status = "okay";
+	flash@0 {
+		compatible = "jedec,spi-nor";
+		reg = <0>;
+		spi-max-frequency = <12000000>;
+		broken-flash-reset;
+
+		partitions {
+			compatible = "fixed-partitions";
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			partition@0 {
+				label = "bootloader";
+				reg = <0 0x30000>;
+				read-only;
+			};
+			partition@30000 {
+				label = "config";
+				reg = <0x30000 0x10000>;
+				read-only;
+			};
+			partition@40000 {
+				label = "factory";
+				reg = <0x40000 0x10000>;
+				read-only;
+
+				nvmem-layout {
+					compatible = "fixed-layout";
+					#address-cells = <1>;
+					#size-cells = <1>;
+					eeprom: eeprom@0 {
+						reg = <0 0x400>;
+					};
+					mac: macaddr@28 {
+						reg = <0x28 6>;
+					};
+				};
+			};
+			partition@50000 {
+				compatible = "denx,uimage";
+				label = "firmware";
+				reg = <0x50000 0x1fb0000>;
+			};
+		};
+	};
+};
+
+&ethernet {
+	nvmem-cells = <&mac>;
+	nvmem-cell-names = "mac-address";
+};
+
+&wmac {
+	status = "okay";
+	nvmem-cells = <&eeprom>;
+	nvmem-cell-names = "eeprom";
+};
