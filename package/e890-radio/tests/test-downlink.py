@@ -28,7 +28,8 @@ fixture = r"""
 #include "downlink.h"
 
 static unsigned configured, sends, emitted;
-static bool allowed;
+static bool allowed, missed, busy;
+static unsigned polls;
 
 int lgw_txgain_setconf(uint8_t chain, struct lgw_tx_gain_lut_s *g) {
     assert(chain == 0 && g->size == 1);
@@ -38,16 +39,20 @@ int lgw_txgain_setconf(uint8_t chain, struct lgw_tx_gain_lut_s *g) {
 }
 
 int lgw_get_instcnt(uint32_t *t) {
-    *t = 0xffff0000u;
+    *t = missed && polls > 1 ? 0x10000u + 100000u : 0xffff0000u;
     return 0;
 }
 
 int lgw_status(uint8_t chain, uint8_t select, uint8_t *code) {
     assert(chain == 0 && select == TX_STATUS);
-    *code = TX_FREE;
+    *code = busy ? TX_EMITTING : TX_FREE;
     if (sends > emitted) {
-        *code = TX_EMITTING;
-        ++emitted;
+        if (++polls == 1 || missed) {
+            *code = TX_SCHEDULED;
+        } else {
+            *code = TX_EMITTING;
+            ++emitted;
+        }
     }
     return 0;
 }
@@ -69,7 +74,9 @@ int lgw_send(struct lgw_pkt_tx_s *p) {
 int main(int argc, char **argv) {
     assert(argc == 2);
     bool valid = strcmp(argv[1], "blocked") != 0;
-    allowed = !strcmp(argv[1], "first");
+    missed = !strcmp(argv[1], "missed");
+    busy = !strcmp(argv[1], "busy");
+    allowed = !strcmp(argv[1], "first") || missed;
     assert(uplink_prepare());
     assert(downlink_profile() == valid);
     assert(downlink_configure() == valid);
@@ -77,10 +84,13 @@ int main(int argc, char **argv) {
     uplink_init();
     struct pollfd stop = { .fd = STDIN_FILENO, .events = POLLIN };
     while (poll(&stop, 1, 10) == 0) {
-        downlink_poll();
+        if (!downlink_poll()) {
+            assert(missed && sends == 1 && polls == 2 && downlink_sent() == 0);
+            return 0;
+        }
         uplink_poll();
     }
-    assert(sends == allowed && emitted == allowed && downlink_sent() == allowed);
+    assert(!missed && sends == allowed && emitted == allowed && downlink_sent() == allowed);
     return 0;
 }
 """
@@ -162,6 +172,13 @@ with tempfile.TemporaryDirectory() as path, socket.socket(socket.AF_INET, socket
                     time.sleep(.05)
                 raise AssertionError("Forwarder snapshot did not update")
 
+            if mode == "missed":
+                check("NONE")
+                assert proc.wait(timeout=3) == 0  # Missed trigger stops polling.
+                return
+            if mode == "corrupt":
+                check("TX_FAIL")
+                return
             if mode == "first":
                 check("TX_FREQ", freq=868.3)
                 check("TX_POWER", powe=11)  # No exact gain.
@@ -179,11 +196,20 @@ with tempfile.TemporaryDirectory() as path, socket.socket(socket.AF_INET, socket
 
     run("blocked")  # No transmitter profile installed.
     for invalid in (profile.replace("EU868", "unknown"), profile.replace("8:0:1", "8:0:bad"),
+                    profile.replace("8:0:1", "8:0:23"), profile.replace("8:0:1", "11:0:1"),
+                    profile.replace("868100000", "868100001"), profile.replace("'12'", "'15'"),
+                    profile.replace("'10'", "'11'"), profile + "    list gain '7:0:2'\n",
                     profile.replace("enabled '1'", "enabled '0'")):
         tx.write_text(invalid)
         run("blocked")
     tx.write_text(profile)
+    run("busy")
+    assert not hold.exists()
     run("first")
     assert hold.is_file()
     run("restart")  # Previous airtime restriction survives process restart.
+    hold.write_text("bad timestamp\n")
+    run("corrupt")
+    hold.unlink()
+    run("missed")
     print("MIPS downlink profile, wrap, denial, emission and restart holdoff checks passed")
