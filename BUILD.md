@@ -40,7 +40,7 @@ layout, inspects the SquashFS and validates upgrade metadata and packages.
 A separate job publishes a prerelease with the two images, package manifest
 and SHA-256 sums. Keep the checksums with the exact build that produced them.
 
-For additional userspace testing install `qemu-user` or `qemu-user-static`,
+For additional userspace testing use the scripts on `main` and install `qemu-user` or `qemu-user-static`,
 `device-tree-compiler` and `squashfs-tools`. Only run this on trusted builds.
 For downloaded release assets replace the directory below with the directory
 containing all four files.
@@ -54,6 +54,15 @@ The smoke test compares files from the embedded RAM filesystem with the
 SquashFS, runs the MIPS BusyBox shell and Dropbear version command, checks
 shell syntax and exercises the LAN board case with stub UCI functions.
 It does not boot the kernel or test hardware.
+
+### Optional SSH handshake
+
+With OpenSSH client tools installed, add `--handshake` to the smoke command.
+The test runs the release's MIPS key generator and Dropbear under QEMU. It
+binds only to host loopback on a temporary port, disables password and root
+logins and forwarding, verifies the fresh host key with `ssh-keyscan` and
+stops the process. This tests protocol negotiation without authentication.
+The temporary key stays outside the release and is discarded afterward.
 
 ## Hardware acceptance
 
@@ -73,3 +82,23 @@ It does not boot the kernel or test hardware.
    stock or retain its settings. Validate an installation and recovery
    procedure before permanent use. Verify reboot and persistent settings
    separately after installation.
+
+## RC1 verification record
+
+[GitHub Actions](https://github.com/denysvitali/ebyte-e890-openwrt/actions/runs/48965271797)
+built [e890-v0.1.0-rc1](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc1)
+from commit `70f2727`. The downloaded assets matched the release checksums.
+
+| Asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| initramfs kernel | 5,290,049 | `3abe782a92d50241c7efbcc336aba019ba3b3b200a4747572be60fce962edc0b` |
+| SquashFS sysupgrade | 5,374,213 | `1ce97c39da3fe8828bf5049939e6850e5d7ba17c66d4d967ec5edc1c79d03ab2` |
+| package manifest | 3,574 | `b4bb193759c3d552dec0ef311c8196ddf2328c180f3508633ecd75bb1d7fc1ed` |
+
+The published images passed the offline checks and MIPS userspace smoke
+test. The emulated LAN case selected `eth0`. Dropbear 2025.89 completed
+loopback key exchange using its fallback after the host could not directly
+re-execute the MIPS binary. Native process startup, authentication, physical
+networking, radio operation and recovery still need hardware tests.
+The RAM image expands to 9,737,146 bytes before unpacking the initramfs.
+Confirm the bootloader can decompress this much data before a RAM test.

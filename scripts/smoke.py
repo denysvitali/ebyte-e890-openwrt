@@ -3,9 +3,11 @@ import lzma
 from pathlib import Path
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
+import time
 
 from verify import check, kernel
 
@@ -54,6 +56,10 @@ def smoke(release, work):
     decoder = lzma.LZMADecompressor(format=lzma.FORMAT_ALONE)
     files = ram_files(decoder.decompress(ram_data[64:end], max_length=64 << 20))
     check(files["init"].startswith(b"#!"), "missing RAM init script")
+    check(files["usr/bin/dropbearkey"].rstrip(b"\0") == b"../sbin/dropbear", "keygen")
+    check(files["etc/rc.d/S19dropbear"].rstrip(b"\0") == b"../init.d/dropbear", "SSH startup")
+    check(not any(name.endswith(("_host_key", "authorized_keys")) for name in files),
+          "unexpected embedded SSH keys")
     fs = work / "root.sqfs"
     fs.write_bytes(flash_data[offset:])
     for name in PROGRAMS + SCRIPTS + ("etc/config/dropbear",):
@@ -88,6 +94,39 @@ ucidef_set_interface_lan() { echo "$1"; }
 ramips_setup_interfaces()""" + script + "\nramips_setup_interfaces ebyte,e890\n"
     lan = subprocess.check_output(busybox + ["sh", "-ec", harness], text=True)
     check(lan.strip() == "eth0", "unexpected LAN device")
+    if "--handshake" in sys.argv[2:]:
+        handshake(work, emulator)
+
+
+def handshake(work, emulator):
+    """Check the release's SSH host key exchange on loopback, without logging in."""
+    keygen = work / "usr/bin/dropbearkey"
+    keygen.parent.mkdir(exist_ok=True)
+    keygen.symlink_to("../sbin/dropbear")
+    key = work / "test-key"
+    pub = subprocess.check_output(
+        emulator + [keygen, "-t", "rsa", "-s", "2048", "-f", key], text=True, timeout=90
+    )
+    expected = next(row.split()[1] for row in pub.splitlines() if row.startswith("ssh-rsa "))
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = str(sock.getsockname()[1])
+    server = emulator + [
+        work / "usr/sbin/dropbear", "-E", "-F", "-w", "-s", "-j", "-k", "-l", "lo",
+        "-r", key, "-P", work / "pid", "-p", f"127.0.0.1:{port}"
+    ]
+    with subprocess.Popen(server) as proc:
+        try:
+            time.sleep(1)
+            check(proc.poll() is None, "Dropbear startup failed")
+            result = subprocess.check_output(
+                ["ssh-keyscan", "-4", "-t", "rsa", "-T", "5", "-p", port, "127.0.0.1"],
+                text=True, timeout=10
+            )
+            check(result.split()[2] == expected, "unexpected loopback host key")
+        finally:
+            proc.terminate()
+    print("Loopback SSH host key exchange passed")
 
 
 if __name__ == "__main__":
