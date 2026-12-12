@@ -8,3 +8,8 @@
 -    if (CONTEXT_COM_TYPE == LGW_COM_SPI) {
 +    /* E890 has no STTS751 bus and uses half duplex. */
 +    if (CONTEXT_COM_TYPE == LGW_COM_SPI && CONTEXT_BOARD.full_duplex) {
+@@ -1290 +1292,3 @@
+-    res = lgw_get_temperature(&current_temperature);
++    /* Half duplex uses only the fixed RSSI offset and zero polynomial. */
++    res = (CONTEXT_COM_TYPE == LGW_COM_SPI && !CONTEXT_BOARD.full_duplex)
++        ? LGW_I2C_SUCCESS : lgw_get_temperature(&current_temperature);

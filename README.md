@@ -6,8 +6,11 @@ The experimental E890 LG12 32 MiB profile targets OpenWrt 25.12.6.
 One E890 gateway booted RC1 and passed Wi-Fi client, DHCP and SSH tests.
 [RC2](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc2)
 adds LuCI and SPI diagnostics. It passed the RC1 upgrade validator in
-test mode. RC2 boot, LoRa operation, persistence and recovery still need
-testing. Do not install these images from the stock web interface.
+test mode. RC3 adds a mobile dashboard and a LoRa receiver with optional
+Semtech UDP uplinks. A running RC1 unit with the new components passed radio
+initialization. Firmware boot, RF reception from a known node, persistence
+and recovery require separate tests. Do not install these images from the
+stock web interface.
 
 See the [build and test guide](BUILD.md) and
 [GitHub prereleases](https://github.com/denysvitali/ebyte-e890-openwrt/releases).
@@ -15,7 +18,33 @@ See the [build and test guide](BUILD.md) and
 See [DEVICE.md](DEVICE.md) for the inventory procedure and current evidence.
 Read [AGENTS.md](AGENTS.md) before contributing.
 
-## LuCI on RC2
+## LoRa on RC3
+
+Open **LoRa** in LuCI. On phones the bottom bar links directly to Overview,
+LoRa and Wi-Fi. **More** opens the other LuCI pages. On the overview, tap a
+device section to expand the underlying LuCI status tables.
+
+1. With the receiver stopped, choose **Check radio** to read the silicon
+   revision and model byte. Confirm the installed module band separately.
+2. Select the correct region, sub-band where available and public or private
+   sync word. **Start receiver** saves this plan and enables it at boot.
+   **Stop receiver** disables startup and allows plan changes.
+3. Watch channel counts, CRC results, RSSI, SNR, spreading factors and the
+   last 15 minutes of activity. The histogram uses one-minute buckets
+   including the current partial minute. Counters reset at receiver start.
+4. To send uplinks, open **Network server**. Enter your server, UDP port,
+   registered 16-digit hexadecimal gateway EUI, CRC filter and status interval.
+   Enable forwarding, save, then stop and start the receiver. Stop the receiver
+   first to end active forwarding immediately.
+
+The receiver and forwarding both default to off in the images. Without
+forwarding, only aggregate statistics and recent radio measurements are
+retained in RAM. Enabled forwarding sends packet data and metadata over
+unencrypted Semtech UDP. Use a trusted path. No network server is preset.
+The gateway implements uplinks only. Downlinks, RF transmission and join
+accepts are unavailable. See [radio coverage and tests](BUILD.md#rc3-radio-support).
+
+## LuCI on RC2 and RC3
 
 On an isolated Ethernet connection, open [LuCI](https://192.168.1.1/).
 The gateway generates a self-signed certificate. Verify it over the trusted
@@ -37,7 +66,7 @@ restriction into a separate IPv4 rule for TCP 443. It restarts uhttpd when
 the wireless uplink comes up. If the lease or trusted source changes, update
 the listener and firewall rule on the wired LAN. Plain HTTP stays off Wi-Fi.
 
-## Join a Wi-Fi network on RC1 or RC2
+## Join a Wi-Fi network
 
 The gateway acts as a **Wi-Fi client**. Use the exact SSID and password
 of an existing 2.4 GHz network reachable from your management computer.

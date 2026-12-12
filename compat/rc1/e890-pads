@@ -1,0 +1,16 @@
+#!/bin/sh /etc/rc.common
+# Only for the original 6.12.112 build on the E890 test unit.
+START=94
+
+start() {
+    [ "$(cat /tmp/sysinfo/board_name)" = ebyte,e890 ] || return 1
+    [ "$(uname -r)" = 6.12.112 ] || return 1
+    [ ! -e /sys/firmware/devicetree/base/pinctrl/ephy-digital ] || return 0
+    [ ! -d /sys/module/e890_pads ] || return 0
+    local links
+    links=$(swconfig dev switch0 show) || return 1
+    for port in 1 2 3 4; do
+        echo "$links" | grep -q "link: port:$port link:down" || return 1
+    done
+    insmod /lib/modules/6.12.112/e890_pads.ko
+}

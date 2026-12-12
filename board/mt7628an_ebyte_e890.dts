@@ -95,6 +95,11 @@
 	};
 };
 
+/* GPIO14..17 share analog pads with the internal switch. Keep PHY0. */
+&pinctrl {
+	ephy-digital;
+};
+
 &state_default {
 	gpio {
 		groups = "gpio", "spi cs1", "p1led_an", "p2led_an", "p3led_an",

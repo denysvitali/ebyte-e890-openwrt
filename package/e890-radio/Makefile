@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=e890-radio
 PKG_VERSION:=2.1.0
-PKG_RELEASE:=1
+PKG_RELEASE:=2
 PKG_SOURCE:=sx1302_hal-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/Lora-net/sx1302_hal/tar.gz/refs/tags
 PKG_SOURCE_URL_FILE:=V$(PKG_VERSION)
@@ -16,25 +16,31 @@ include $(INCLUDE_DIR)/package.mk
 define Package/e890-radio
   SECTION:=utils
   CATEGORY:=Utilities
-  TITLE:=E890 SPI binding and SX1302 family diagnostics
-  DEPENDS:=+kmod-spi-dev +kmod-spi-gpio
+  TITLE:=E890 SPI binding and SX1302 family receiver
+  DEPENDS:=+kmod-spi-dev +kmod-spi-gpio +libuci +libubox
 endef
 
 HAL_FLAGS:=CROSS_COMPILE="$(TARGET_CROSS)" CFLAGS="$(TARGET_CFLAGS) -std=c99 -Iinc -I. -I../libtools/inc"
+
+define Package/e890-radio/conffiles
+/etc/config/e890_lora
+endef
 
 define Build/Compile
 	$(MAKE) -C $(PKG_BUILD_DIR)/libtools $(HAL_FLAGS) libtinymt32.a
 	$(MAKE) -C $(PKG_BUILD_DIR)/libloragw $(HAL_FLAGS) libloragw.a
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) \
 		-I$(PKG_BUILD_DIR)/libloragw/inc -I$(PKG_BUILD_DIR)/libtools/inc \
-		$(CURDIR)/src/e890-radio.c $(PKG_BUILD_DIR)/libloragw/libloragw.a \
-		$(PKG_BUILD_DIR)/libtools/libtinymt32.a -lm -o $(PKG_BUILD_DIR)/e890-radio
+		$(CURDIR)/src/e890-radio.c $(CURDIR)/src/monitor.c $(CURDIR)/src/uplink.c \
+		$(PKG_BUILD_DIR)/libloragw/libloragw.a \
+		$(PKG_BUILD_DIR)/libtools/libtinymt32.a -luci -lubox -pthread -lm -o $(PKG_BUILD_DIR)/e890-radio
 endef
 
 define Package/e890-radio/install
-	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/usr/share/licenses/e890-radio
+	$(INSTALL_DIR) $(1)/usr/sbin $(1)/etc/init.d $(1)/etc/config $(1)/usr/share/licenses/e890-radio
 	$(INSTALL_BIN) $(PKG_BUILD_DIR)/e890-radio $(1)/usr/sbin/
-	$(INSTALL_BIN) ./files/e890-spi $(1)/etc/init.d/
+	$(INSTALL_BIN) ./files/e890-spi ./files/e890-radio $(1)/etc/init.d/
+	$(INSTALL_CONF) ./files/e890_lora $(1)/etc/config/
 	$(INSTALL_DATA) $(PKG_BUILD_DIR)/LICENSE.TXT $(1)/usr/share/licenses/e890-radio/
 endef
 

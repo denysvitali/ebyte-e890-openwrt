@@ -75,7 +75,7 @@ See the [stock validation result](BUILD.md#stock-upgrade-validation) and
 On the booted gateway, the operator confirmed that Linux registered
 `phy0`, configured `radio0` for 2.4 GHz and completed MT7628 Wi-Fi
 firmware initialization. The kernel also reported the firmware partition
-from `0x50000` to `0x2000000`. A [Wi-Fi client](README.md#join-a-wi-fi-network-on-rc1-or-rc2)
+from `0x50000` to `0x2000000`. A [Wi-Fi client](README.md#join-a-wi-fi-network)
 on the test unit associated, obtained a DHCP lease and accepted SSH.
 Live checks confirmed OpenWrt 25.12.6, Linux 6.12.112, board ID
 `ebyte,e890` and a writable JFFS2 overlay. Persistence across a restart
@@ -93,8 +93,8 @@ The stock reset script pulses bank 0 line 11 high for 50 ms, then low for
 50 ms. The stock configuration suggests two SX1250 radios. The Semtech HAL
 read revision zero from the expected concentrator port before and after
 reset. Both GPIO buses returned all zeros on common register reads, also
-with manually clocked transfers. This is inconclusive. Confirm the installed
-module, power, reset and signal routing before relying on the SPI mapping.
+with manually clocked transfers. The pad selection test below resolved the
+zero revision on SPI2.
 
 LuCI was added to the running RC1 system after boot. Wired and wireless
 HTTPS served the login form. A browser test over Wi-Fi reached the overview
@@ -104,6 +104,31 @@ omit LuCI.
 The SPI NOR driver warned about unexpected reset recovery when entering
 four-byte address mode. RC1 declares `broken-flash-reset`. Verify flash
 reset wiring and bootloader handling before changing that property.
+
+## LoRa pad selection and live tests
+
+The [MT7628 guide](https://widora.cn/_media/zh/mt7628_datasheet_full.pdf#page=115)
+describes a second pad selector in AGPIO_CFG. GPIO14 through GPIO17 share
+Ethernet PHY1 pads. The RC1 GPIO mux was set correctly while the pads were
+still analog. Enabling digital mode for PHY1 through PHY4 together left
+PHY0 unchanged and made the concentrator respond on SPI2. These pins can
+no longer serve as four additional Ethernet ports. Check the wired jack on
+each board revision. Ethernet had no active cable during this test.
+
+On the test unit a [compatibility module](compat/rc1/) applied just this
+change to the running RC1 kernel. RC3 uses the OpenWrt pinctrl property
+`ephy-digital` in the device tree instead. The module is excluded from
+the build. Its startup helper checks the kernel, board, pad state and
+inactive switch ports. Boot persistence has yet to be tested.
+
+The silicon revision read `0x10`. The model byte read `0x13` initially
+and `0x00` after initialization, so the precise SX130x variant remains
+uncertain. The Semtech HAL initialized two SX1250 chains and the hardware
+counter advanced 200,427 microseconds during a 200 ms check. The EU868
+eight-channel receiver ran and reported live statistics. A phone-width
+browser test exercised probe, stop and start on the unit. A known LoRa
+transmitter and a real network server are still needed for end-to-end
+verification.
 
 ## Optional running-system inventory
 

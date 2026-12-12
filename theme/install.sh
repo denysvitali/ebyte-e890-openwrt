@@ -10,5 +10,12 @@ cp cascade.css ridge.svg "$assets/"
 for file in mobile.css logo.svg logo_48.png; do
     ln -sf "../bootstrap/$file" "$assets/$file"
 done
-ln -sfn bootstrap "$templates/ridge"
+# Older Ridge versions linked the entire directory to Bootstrap.
+if [ -L "$templates/ridge" ]; then rm "$templates/ridge"; fi
+mkdir -p "$templates/ridge" "$root/www/luci-static/resources"
+for file in header.ut sysauth.ut; do
+    ln -sf "../bootstrap/$file" "$templates/ridge/$file"
+done
+cp footer.ut "$templates/ridge/"
+cp ridge.js "$root/www/luci-static/resources/"
 cp 95-ridge "$root/etc/uci-defaults/"

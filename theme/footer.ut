@@ -1,0 +1,4 @@
+{% if (!blank_page): %}
+	<script>L.require('ridge')</script>
+{% endif %}
+{% include('themes/bootstrap/footer') %}

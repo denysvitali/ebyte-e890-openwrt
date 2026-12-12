@@ -17,6 +17,7 @@ grep -Fq 'ebyte,e890|\' "$network"
 sed -i "/^config dropbear main/a\\	option DirectInterface 'lan'" package/network/services/dropbear/files/dropbear.config
 "$repo/scripts/feeds.sh" .
 cp -R "$repo/package/e890-radio" package/
+cp -R "$repo/package/luci-app-e890" package/
 sed -i -e '/list listen_/s/0\.0\.0\.0:/127.0.0.1:/' \
     -e '/list listen_/s/\[::\]:/192.168.1.1:/' \
     -e '/option redirect_https/s/0$/1/' package/network/services/uhttpd/files/uhttpd.config

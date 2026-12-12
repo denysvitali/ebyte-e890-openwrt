@@ -65,7 +65,6 @@ def smoke(release, work):
         for link, target in [
             ("etc/rc.d/S48e890-spi", "../init.d/e890-spi"),
             ("etc/rc.d/S50uhttpd", "../init.d/uhttpd"),
-            ("usr/share/ucode/luci/template/themes/ridge", "bootstrap"),
             ("www/luci-static/ridge/mobile.css", "../bootstrap/mobile.css"),
         ]:
             check(files[link].rstrip(b"\0") == target.encode(), link)
@@ -73,6 +72,19 @@ def smoke(release, work):
         extra = ("usr/sbin/e890-radio", "etc/init.d/e890-spi", "etc/config/uhttpd",
                  "etc/uci-defaults/95-ridge", "www/luci-static/ridge/cascade.css",
                  "www/luci-static/ridge/ridge.svg")
+        ridge = "usr/share/ucode/luci/template/themes/ridge"
+        if "etc/init.d/e890-radio" in files:
+            for link, target in [("etc/rc.d/S95e890-radio", "../init.d/e890-radio"),
+                                 (ridge + "/header.ut", "../bootstrap/header.ut"),
+                                 (ridge + "/sysauth.ut", "../bootstrap/sysauth.ut")]:
+                check(files[link].rstrip(b"\0") == target.encode(), link)
+            extra += ("etc/init.d/e890-radio", "etc/config/e890_lora", "etc/config/e890_forward",
+                      "usr/share/rpcd/ucode/e890", "usr/share/rpcd/acl.d/luci-app-e890.json",
+                      "usr/share/luci/menu.d/luci-app-e890.json", ridge + "/footer.ut",
+                      "www/luci-static/resources/ridge.js", "www/luci-static/resources/view/e890/lora.js",
+                      "www/luci-static/resources/view/e890/lora.css")
+        else:
+            check(files[ridge].rstrip(b"\0") == b"bootstrap", ridge)
     fs = work / "root.sqfs"
     fs.write_bytes(flash_data[offset:])
     for name in PROGRAMS + SCRIPTS + extra + ("etc/config/dropbear",):

@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: GPL-2.0-only
+'use strict';
+import { access, popen, readfile } from 'fs';
+import { cursor } from 'uci';
+import { init_action } from 'luci.sys';
+
+const radio = 'e890_lora', server = 'e890_forward';
+const selection = { region: '', subband: 0, public: false };
+
+function command(args) {
+	let fd = popen('/usr/sbin/e890-radio ' + args + ' 2>/dev/null');
+	if (!fd) exit(UBUS_STATUS_UNKNOWN_ERROR);
+	let data = fd.read('all');
+	if (fd.close() != 0 || !data) exit(UBUS_STATUS_UNKNOWN_ERROR);
+	return json(data);
+}
+
+function plan(a) {
+	if (index(['EU868','US915','AU915','AS923','IN865','KR920','RU864'], a.region) < 0 ||
+	    !(a.subband >= 1 && a.subband <= 8) || type(a.public) != 'bool')
+		exit(UBUS_STATUS_INVALID_ARGUMENT);
+	return command(sprintf('plan %s %d %d', a.region, a.subband, a.public ? 1 : 0));
+}
+
+function status() {
+	let c = cursor();
+	let enabled = c.get(radio, 'main', 'enabled') == '1';
+	let s = enabled ? command('status') : {};
+	if (!s.region) {
+		let def = plan({ region: c.get(radio, 'main', 'region') || 'EU868',
+			subband: +(c.get(radio, 'main', 'subband') || 1),
+			public: c.get(radio, 'main', 'public') != '0' });
+		def.state = s.state || 'stopped';
+		def.error = s.error || '';
+		s = def;
+	}
+	s.spi1 = access('/dev/spidev1.0');
+	s.spi2 = access('/dev/spidev2.0');
+	s.enabled = enabled;
+	let f = c.get_all(server, 'main') || {};
+	let counters = readfile('/var/run/e890-forward.json');
+	let n = counters && s.state == 'running' ? json(counters) : {};
+	s.forward = {
+		enabled: f.enabled == '1', host: f.host || '', port: +(f.port || 1700),
+		eui: f.eui || '', crc: +(f.crc || 1), interval: +(f.interval || 30),
+		active: !!n.active, sent: n.sent || 0, acked: n.acked || 0, failed: n.failed || 0
+	};
+	return s;
+}
+
+function save(config, values) {
+	let c = cursor();
+	for (let k, v in values)
+		if (!c.set(config, 'main', k, '' + v))
+			exit(UBUS_STATUS_UNKNOWN_ERROR);
+	if (!c.commit(config)) exit(UBUS_STATUS_UNKNOWN_ERROR);
+}
+
+function service(action) {
+	if (init_action('e890-radio', action) != 0)
+		exit(UBUS_STATUS_UNKNOWN_ERROR);
+}
+
+function forward(a) {
+	if (type(a.enabled) != 'bool' || type(a.host) != 'string' || type(a.eui) != 'string' ||
+	    (a.enabled && (!length(a.host) || !length(a.eui))) ||
+	    (length(a.eui) && !match(a.eui, /^[A-Fa-f0-9]{16}$/)) ||
+	    length(a.host) > 253 || !(a.port > 0 && a.port <= 65535) ||
+	    !(a.crc >= 1 && a.crc <= 7) || !(a.interval >= 10 && a.interval <= 3600))
+		exit(UBUS_STATUS_INVALID_ARGUMENT);
+	if (length(a.host)) {
+		for (let label in split(a.host, '.'))
+			if (!match(label, /^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/))
+				exit(UBUS_STATUS_INVALID_ARGUMENT);
+	}
+	save(server, { enabled: a.enabled ? 1 : 0, host: a.host, port: a.port,
+		eui: a.eui, crc: a.crc, interval: a.interval });
+	return status();
+}
+
+return { 'e890.lora': {
+	status: { call: () => status() },
+	plan: { args: selection, call: req => plan(req.args) },
+	probe: { call: function() {
+		let s = status();
+		s.probe = command('probe-json');
+		return s;
+	} },
+	start: { args: selection, call: function(req) {
+		let p = plan(req.args);
+		if (p.error) exit(UBUS_STATUS_INVALID_ARGUMENT);
+		save(radio, { enabled: 1, region: p.region, subband: p.subband, public: p.public ? 1 : 0 });
+		service('restart');
+		return status();
+	} },
+	stop: { call: function() {
+		save(radio, { enabled: 0 });
+		service('stop');
+		return status();
+	} },
+	forward: {
+		args: { enabled: false, host: '', port: 0, eui: '', crc: 0, interval: 0 },
+		call: req => forward(req.args)
+	}
+} };

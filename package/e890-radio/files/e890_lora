@@ -1,0 +1,5 @@
+config receiver 'main'
+	option enabled '0'
+	option region 'EU868'
+	option subband '1'
+	option public '1'

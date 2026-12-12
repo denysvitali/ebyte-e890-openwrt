@@ -63,6 +63,8 @@ def verify(tree, release, tmp):
     check(end == len(first), "unexpected initramfs trailer")
     offset, board2 = kernel(second, tmp)
     check(board == board2, "device trees differ")
+    props = output("fdtget", "-p", tmp / "board.dtb", "/pinctrl").split()
+    check("ephy-digital" in props and "ephy-analog" not in props, "SPI GPIO pads")
     check(len(second) <= 0x1fb0000, "exceeds firmware partition")
     check(second[offset:offset+4] == b"hsqs", "missing SquashFS")
     fs = tmp / "root.sqfs"
@@ -81,12 +83,21 @@ def verify(tree, release, tmp):
         ("etc/uci-defaults/95-ridge", "luci.main.mediaurlbase=/luci-static/ridge"),
         ("www/luci-static/ridge/cascade.css", "../bootstrap/cascade.css"),
         ("www/luci-static/ridge/ridge.svg", "<svg"),
+        ("www/luci-static/resources/ridge.js", "rg-dock"),
+        ("usr/share/rpcd/ucode/e890", "e890.lora"),
+        ("www/luci-static/resources/view/e890/lora.js", "e890.lora"),
         ("etc/init.d/e890-spi", "bind_gpio_spi spi2.0 spi2 spi-lora"),
     ]:
         check(expected in output("unsquashfs", "-cat", fs, path), path)
+    for name in ("e890_lora", "e890_forward"):
+        installed = output("unsquashfs", "-cat", fs, "etc/config/" + name)
+        defaults = Path(__file__).resolve().parents[1] / "package"
+        source = (defaults / "e890-radio/files/e890_lora" if name == "e890_lora" else
+                  defaults / "luci-app-e890/root/etc/config/e890_forward")
+        check(installed == source.read_text().strip() and "option enabled '0'" in installed, name)
     packages = {line.split()[0] for line in manifest.read_text().splitlines() if line}
     for name in ("dropbear", "kmod-mt7603", "kmod-spi-gpio", "kmod-spi-dev",
-                 "e890-radio", "luci-light", "luci-theme-bootstrap", "uhttpd", "px5g-mbedtls",
+                 "e890-radio", "luci-app-e890", "luci-light", "luci-theme-bootstrap", "uhttpd", "px5g-mbedtls",
                  "rpcd-mod-luci", "wpad-basic-mbedtls"):
         check(name in packages, name)
     meta = tmp / "metadata.json"

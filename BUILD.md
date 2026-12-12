@@ -31,8 +31,8 @@ The [config fragment](board/config) selects `ramips/mt76x8` and
 `ebyte_e890`. [Preparation](scripts/prepare.sh) installs the device tree
 and image recipe, selects a single Ethernet LAN and binds Dropbear to that
 LAN. The stock Wi-Fi configuration is absent. The console is configured
-for 57600 baud. The SPI mapping is provisional. Neither a packet forwarder
-nor cellular provisioning is included. No password or access key is embedded.
+for 57600 baud. SPI2 hosts the concentrator. The use of SPI1
+remains unknown. Cellular provisioning is absent. No password or access key is embedded.
 
 ## RC2 additions
 
@@ -53,8 +53,39 @@ On an idle, matching board, `e890-radio probe` checks the revision on
 revision stops the test. Only on a confirmed EU868 module, use
 `e890-radio init-eu868` to pulse reset, check identification and request
 receive-only initialization on 868.1, 868.3 and 868.5 MHz. Success requires
-a running concentrator counter. The current test unit did not pass the
-identification step. No packet forwarding or transmit test is implemented.
+a running concentrator counter. RC2 alone did not pass the identification step.
+The pad selection fix is included from RC3 onward.
+
+## RC3 radio support
+
+The kernel uses [OpenWrt's MT76x8 pinctrl support](https://github.com/openwrt/openwrt/blob/v25.12.6/target/linux/ramips/patches-6.12/809-pinctrl-mtmips-allow-mux-SDXC-pins-for-mt76x8.patch)
+to route SPI2 to digital pads. The receiver uses the same pinned HAL as
+RC2. The half-duplex path also skips the temperature read with zero RSSI
+temperature correction. See [live checks](DEVICE.md#lora-pad-selection-and-live-tests).
+
+The receiver supports 125 kHz multi-SF LoRa channels. EU868, US915, AU915,
+AS923-1, and IN865 have eight channels per plan. KR920 and RU864 have seven.
+US915 and AU915 support sub-bands 1 through 8. Presets use
+[The Things Network frequency plans](https://github.com/TheThingsNetwork/lorawan-frequency-plans)
+and the Semtech AS923 SX1250 example. Confirm these match the local server.
+There is no 500 kHz, FSK, GPS, fine timestamp or transmit path.
+
+The [LuCI app](package/luci-app-e890/) calls a scoped rpcd service. The
+receiver owns an exclusive lock and updates counters in RAM. The optional
+forwarder sends Semtech UDP v2 PUSH_DATA and counts matching PUSH_ACK
+responses. Sent includes periodic status messages. An active socket alone
+does not prove delivery. Test a known node by comparing the channel, CRC
+and packet count with the server and checking the acknowledgment counter.
+Keep real gateway EUIs, packets and server settings private.
+
+Run the host tests and, after building, the MIPS loopback test with QEMU.
+The loopback test uses synthetic payloads. It checks CRC filters, status
+reports, acknowledgment matching, duplicates and timeout accounting.
+
+```sh
+sh package/e890-radio/tests/test-monitor.sh
+python3 -B package/e890-radio/tests/test-uplink.py "$work/openwrt-25.12.6"
+```
 
 ## Release and offline checks
 

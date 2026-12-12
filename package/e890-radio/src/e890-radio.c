@@ -1,16 +1,107 @@
 // SPDX-License-Identifier: GPL-2.0-only
 #define _GNU_SOURCE
+#include <errno.h>
 #include <fcntl.h>
 #include <linux/gpio.h>
-#include <stdio.h>
+#include <signal.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/ioctl.h>
+#include <time.h>
 #include <unistd.h>
-#include "loragw_hal.h"
+#include "monitor.h"
+#include "uplink.h"
 #include "loragw_reg.h"
 #include "loragw_sx1302.h"
 
 #define PORT "/dev/spidev2.0"
+#define LOCK "/var/run/e890-radio.lock"
+#define STATUS "/var/run/e890-radio.json"
+#define FORWARD "/var/run/e890-forward.json"
+
+static volatile sig_atomic_t stopping;
+
+static void stop_receiver(int sig)
+{
+    (void)sig;
+    stopping = 1;
+}
+
+static unsigned seconds(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return ts.tv_sec;
+}
+
+/* Publish only completed snapshots, in RAM. */
+static int publish(const struct monitor *m, const char *state, const char *error)
+{
+    char temp[] = STATUS ".XXXXXX";
+    int fd = mkstemp(temp);
+    if (fd < 0)
+        return -1;
+    FILE *out = fdopen(fd, "w");
+    if (out) {
+        write_stats(out, m, seconds(), state, error);
+        int failed = ferror(out);
+        if (!fclose(out) && !failed && !rename(temp, STATUS))
+            return 0;
+    } else {
+        close(fd);
+    }
+    unlink(temp);
+    return -1;
+}
+
+static int show_status(void)
+{
+    struct monitor empty = {0};
+    char buf[4096];
+    FILE *in = fopen(STATUS, "r");
+    if (!in) {
+        bool missing = errno == ENOENT;
+        write_stats(stdout, &empty, 0, missing ? "stopped" : "error", missing ? "" : "status");
+        return 0;
+    }
+    bool ok = fgets(buf, sizeof buf, in) && strchr(buf, '\n');
+    fclose(in);
+    if (!ok) {
+        write_stats(stdout, &empty, 0, "error", "status");
+        return 0;
+    }
+    /* An alarm or hard kill can leave a final snapshot without its owner. */
+    if (strstr(buf, "\"state\":\"starting\"") || strstr(buf, "\"state\":\"running\"")) {
+        int fd = open(LOCK, O_RDONLY | O_NOFOLLOW);
+        if (fd < 0 || !flock(fd, LOCK_SH | LOCK_NB) || errno != EWOULDBLOCK) {
+            write_stats(stdout, &empty, 0, "error", "timeout");
+            return 0;
+        }
+    }
+    fputs(buf, stdout);
+    return 0;
+}
+
+/* Hold the lock until process exit, including probes and resets. */
+static const char *claim_radio(void)
+{
+    char name[64];
+    FILE *board = fopen("/tmp/sysinfo/board_name", "r");
+    if (!board)
+        return "board";
+    bool ok = fgets(name, sizeof name, board) &&
+              (!strcmp(name, "ebyte,e890\n") || !strcmp(name, "ebyte,e890"));
+    fclose(board);
+    if (!ok)
+        return "board";
+    int fd = open(LOCK, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    if (fd < 0)
+        return "status";
+    if (flock(fd, LOCK_EX | LOCK_NB))
+        return errno == EWOULDBLOCK ? "busy" : "status";
+    return access(PORT, R_OK | W_OK) ? "spi" : NULL;
+}
 
 static int reset_radio(void)
 {
@@ -37,29 +128,41 @@ static int reset_radio(void)
     return 0;
 }
 
-static int identify(void)
+static const char *identify(struct monitor *m)
 {
     int32_t version;
     sx1302_model_id_t model;
-    if (lgw_connect(LGW_COM_SPI, PORT) ||
-        lgw_reg_r(SX1302_REG_COMMON_VERSION_VERSION, &version) ||
-        (version != 0x10 && version != 0x12) || sx1302_get_model_id(&model) ||
-        lgw_disconnect())
-        return -1;
-    printf("Model ID 0x%02x, silicon revision 0x%02x\n", (unsigned)model, (unsigned)version);
-    if (model == CHIP_MODEL_ID_SX1303)
-        puts("Semtech SX1303");
-    else if (model == CHIP_MODEL_ID_SX1302 || (int)model == 0)
-        puts("Semtech SX1302");
-    else
-        return -1;
-    return 0;
+    if (lgw_connect(LGW_COM_SPI, PORT))
+        return "spi";
+    const char *error = NULL;
+    if (lgw_reg_r(SX1302_REG_COMMON_VERSION_VERSION, &version)) {
+        error = "spi";
+    } else {
+        m->revision = version;
+        if (version != 0x10 && version != 0x12)
+            error = "revision";
+        else if (sx1302_get_model_id(&model))
+            error = "spi";
+        else if (model == CHIP_MODEL_ID_SX1303)
+            m->model = "SX1303";
+        else if ((int)model == 0x13)
+            m->model = "SX130x (0x13)";
+        else if ((int)model == 0)
+            m->model = "SX130x (0x00)";
+        else if (model == CHIP_MODEL_ID_SX1302)
+            m->model = "SX1302";
+        else
+            error = "model";
+    }
+    if (lgw_disconnect())
+        return "spi";
+    return error;
 }
 
-static int start_rx(void)
+static int configure(const struct channel_plan *p)
 {
     struct lgw_conf_board_s board = {
-        .lorawan_public = true, .clksrc = 0, .full_duplex = false,
+        .lorawan_public = p->public, .clksrc = 0, .full_duplex = false,
         .com_type = LGW_COM_SPI, .com_path = PORT
     };
     struct lgw_conf_rxrf_s rf = {
@@ -71,56 +174,151 @@ static int start_rx(void)
     };
     if (lgw_board_setconf(&board))
         return -1;
-    for (int i = 0; i < 2; ++i) {
-        rf.freq_hz = i ? 868500000 : 868300000;
+    for (unsigned i = 0; i < 2; ++i) {
+        rf.freq_hz = p->center[i];
         if (lgw_rxrf_setconf(i, &rf))
             return -1;
     }
-    for (int i = 0; i < 3; ++i) {
-        ch.rf_chain = i == 2;
-        ch.freq_hz = i == 0 ? -200000 : 0;
+    for (unsigned i = 0; i < p->count; ++i) {
+        ch.rf_chain = rf_chain(p, i);
+        ch.freq_hz = p->hz[i] - p->center[ch.rf_chain];
         if (lgw_rxif_setconf(i, &ch))
             return -1;
     }
-    if (lgw_start())
-        return -1;
+    return 0;
+}
+
+static const char *receive_loop(struct monitor *m, uint32_t counter)
+{
+    struct lgw_pkt_rx_s packets[16];
+    m->started = seconds();
+    unsigned last = m->started;
+    uplink_init();
+    if (publish(m, "running", ""))
+        return "status";
+    while (!stopping) {
+        int count = lgw_receive(16, packets);
+        if (count < 0)
+            return "receive";
+        unsigned now = seconds();
+        for (int i = 0; i < count; ++i) {
+            const struct lgw_pkt_rx_s *pkt = &packets[i];
+            if (pkt->modulation != MOD_LORA || pkt->if_chain >= m->plan.count)
+                continue;
+            int crc;
+            switch (pkt->status) {
+            case STAT_CRC_OK: crc = 1; break;
+            case STAT_CRC_BAD: crc = -1; break;
+            case STAT_NO_CRC: crc = 0; break;
+            default: continue;
+            }
+            add_sample(m, now, pkt->if_chain, crc, pkt->datarate, pkt->rssis, pkt->snr);
+            uplink_receive(pkt);
+        }
+        uplink_poll();
+        if (now - last >= 2) {
+            uint32_t next;
+            if (lgw_get_instcnt(&next) || next == counter)
+                return "clock";
+            counter = next;
+            if (publish(m, "running", ""))
+                return "status";
+            last = now;
+            alarm(30);
+        }
+        if (count < 16)
+            usleep(10000);
+    }
+    return NULL;
+}
+
+static const char *start_rx(struct monitor *m, bool continuous)
+{
+    if (configure(&m->plan) || lgw_start())
+        return "init";
     uint32_t before, after;
-    if (lgw_get_instcnt(&before))
-        return -1;
-    usleep(200000);
-    if (lgw_get_instcnt(&after) || after - before < 150000 || after - before > 1000000)
-        return -1;
-    printf("Concentrator clock advanced %u us. EU868 receive-only initialization passed.\n",
-           (unsigned)(after - before));
-    return lgw_disconnect();
+    const char *error = "clock";
+    if (!lgw_get_instcnt(&before)) {
+        usleep(200000);
+        if (!lgw_get_instcnt(&after) && after - before >= 150000 && after - before <= 1000000) {
+            if (continuous)
+                error = receive_loop(m, after);
+            else {
+                printf("Concentrator clock advanced %u us. EU868 receive-only initialization passed.\n",
+                       (unsigned)(after - before));
+                error = NULL;
+            }
+        }
+    }
+    if (lgw_stop() && !error)
+        return "spi";
+    return error;
 }
 
 int main(int argc, char **argv)
 {
-    char name[64];
-    FILE *board = fopen("/tmp/sysinfo/board_name", "r");
-    if (!board || !fgets(name, sizeof(name), board) ||
-        (strcmp(name, "ebyte,e890\n") && strcmp(name, "ebyte,e890"))) {
-        fputs("Expected E890 board\n", stderr);
-        return 1;
-    }
-    fclose(board);
-    if (argc != 2 || (strcmp(argv[1], "probe") && strcmp(argv[1], "init-eu868"))) {
-        fputs("Usage: e890-radio probe | init-eu868\n", stderr);
+    struct monitor m = {0};
+    bool probe = argc == 2 && !strcmp(argv[1], "probe");
+    bool json = argc == 2 && !strcmp(argv[1], "probe-json");
+    bool init = argc == 2 && !strcmp(argv[1], "init-eu868");
+    bool plan = argc == 5 && !strcmp(argv[1], "plan");
+    bool run = argc == 5 && !strcmp(argv[1], "receive");
+    if (argc == 2 && !strcmp(argv[1], "status"))
+        return show_status();
+    if (!probe && !json && !init && !plan && !run) {
+        fputs("Usage: e890-radio probe | probe-json | init-eu868 | status | "
+              "{plan|receive} REGION SUBBAND PUBLIC\n", stderr);
         return 2;
     }
+    if (init) {
+        select_plan(&m.plan, "EU868", "1", "1");
+        m.plan.count = 3;
+        m.plan.center[0] = 868300000;
+    }
+    bool valid = !(plan || run) || select_plan(&m.plan, argv[2], argv[3], argv[4]);
+    if (plan) {
+        write_stats(stdout, &m, 0, valid ? "stopped" : "error", valid ? "" : "config");
+        return 0;
+    }
+    /* Semtech emits human-readable diagnostics on stdout. Keep JSON separate. */
+    int output = -1;
+    if (json) {
+        output = dup(STDOUT_FILENO);
+        if (output < 0 || dup2(STDERR_FILENO, STDOUT_FILENO) < 0)
+            return 1;
+    }
+    const char *error = claim_radio();
+    if (run && (!error || !strcmp(error, "spi"))) {
+        signal(SIGTERM, stop_receiver);
+        signal(SIGINT, stop_receiver);
+        unlink(FORWARD);
+        if (!valid)
+            error = "config";
+        if (publish(&m, "starting", ""))
+            error = "status";
+    }
     alarm(30);
-    if (!strcmp(argv[1], "init-eu868") && reset_radio()) {
-        perror("LoRa reset");
-        return 1;
+    if (!error && (init || run) && reset_radio())
+        error = "reset";
+    if (!error)
+        error = identify(&m);
+    if (json) {
+        dprintf(output, "{\"version\":%d,\"model\":\"%s\",\"error\":\"%s\"}\n",
+                m.revision, m.model ? m.model : "", error ? error : "");
+        return 0;
     }
-    if (identify()) {
-        fputs("Concentrator identification failed\n", stderr);
-        return 1;
+    if (!error && !run)
+        printf("Semtech %s, silicon revision 0x%02x\n", m.model, m.revision);
+    if (!error && !stopping && (init || run))
+        error = start_rx(&m, run);
+    if (run && (!error || strcmp(error, "busy"))) {
+        unlink(FORWARD);
+        if (stopping)
+            error = NULL;
+        if (publish(&m, error ? "error" : "stopped", error ? error : ""))
+            error = "status";
     }
-    if (!strcmp(argv[1], "init-eu868") && start_rx()) {
-        fputs("Receive initialization failed\n", stderr);
-        return 1;
-    }
-    return 0;
+    if (error)
+        fprintf(stderr, "E890 radio error: %s\n", error);
+    return error != NULL;
 }

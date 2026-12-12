@@ -1,0 +1,5 @@
+config forwarder 'main'
+	option enabled '0'
+	option port '1700'
+	option crc '1'
+	option interval '30'
