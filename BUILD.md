@@ -205,6 +205,32 @@ The temporary key stays outside the release and is discarded afterward.
    procedure before permanent use. Verify reboot and persistent settings
    separately after installation.
 
+## RC4 verification record
+
+[GitHub Actions](https://github.com/denysvitali/ebyte-e890-openwrt/actions/runs/49000018817)
+built [e890-v0.1.0-rc4](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc4)
+from `f7db1e5`. The clean build passed the MIPS userspace and simulated
+radio tests. All four downloaded assets matched GitHub's SHA-256 digests.
+The three payloads matched `SHA256SUMS`.
+
+| Asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| initramfs kernel | 5,746,714 | `7c5465d3060c3d4d21e04b6da4b75fbca6e4cc39d6f3ff27bdd708ddf4a45909` |
+| SquashFS sysupgrade | 5,832,965 | `e577efb390614c77c3ee3b777b40abc96a39aee17270ce64cd160f2b096c3941` |
+| package manifest | 4,568 | `7ab1f48968e42cdbfebc764a14c69d0edde5ccad09102f72f4d758c95644d1bf` |
+
+Local and published images passed offline checks, the MIPS smoke test,
+loopback SSH key exchange and the running RC1 unit's `sysupgrade -T` check.
+The published initramfs kernel expands to 10,187,475 bytes. Device trees,
+radio executable, SPI and radio services, radio defaults, rpcd code, Ridge
+script and LoRa scripts and styles matched across builds. The manifests
+differed only in the generated `luci-base` version.
+
+The running RC1 unit received updated userspace files only. No transmitter
+profile or network server was configured. RF downlinks were not exercised.
+RC4 has no physical boot, persistence or recovery test. The additional
+[receiver diagnostics](#receiver-diagnostics) in `e6d9f22` postdate RC4.
+
 ## RC3 verification record
 
 [GitHub Actions](https://github.com/denysvitali/ebyte-e890-openwrt/actions/runs/48988842607)

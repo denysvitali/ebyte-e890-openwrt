@@ -81,6 +81,13 @@ Live checks confirmed OpenWrt 25.12.6, Linux 6.12.112, board ID
 `ebyte,e890` and a writable JFFS2 overlay. Persistence across a restart
 and recovery remain untested.
 
+The test unit exposes only one Wi-Fi PHY. `iw phy phy0 info` lists only
+2.4 GHz channels and the driver is `mt76_wmac`. The stock device tree
+enables the integrated WLAN controller and disables PCIe. [MediaTek's
+MT7628 specifications](https://www.mediatek.com/products/home-networking/mt7628k-n-a)
+list 2.4 GHz 802.11n and describe a separate chipset for dual-band designs.
+No 5 GHz radio was detected on this unit.
+
 Linux registered `spi1.0` under `spi-aux` and `spi2.0` under `spi-lora`.
 The `spidev` module was loaded, but neither peripheral had a bound driver
 or a character device. The RC1 device tree uses `linux,spidev`, which
@@ -129,6 +136,13 @@ eight-channel receiver ran and reported live statistics. A phone-width
 browser test exercised probe, stop and start on the unit. A known LoRa
 transmitter and a real network server are still needed for end-to-end
 verification.
+
+With the post-RC4 diagnostics on the running RC1 unit, the multi-SF modem,
+channel enables, clocks and spreading factor mask matched the eight-channel
+EU868 plan. Over 40 minutes the raw signal readings varied on both radio
+chains and the sync error counter increased. The chip reported no good
+packets and the HAL returned no frames. A known uplink was unavailable, so
+this observation cannot distinguish a quiet band from a reception problem.
 
 ## Optional running-system inventory
 
