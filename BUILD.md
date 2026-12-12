@@ -103,6 +103,19 @@ networking, radio operation and recovery still need hardware tests.
 The RAM image expands to 9,737,146 bytes before unpacking the initramfs.
 Confirm the bootloader can decompress this much data before a RAM test.
 
+### Stock upgrade validation
+
+The stock E890-868/915LG12-V1.1 web interface rejected the published RC1
+sysupgrade file during its upload check (`sysupgrade -T`). The device
+continued running Linux 4.14.91. No flash operation was started.
+
+The stock checker requires an exact board name in the image metadata.
+The stock device tree lists `unielec,u7628-01-128m-16m` first, while RC1
+declares only `ebyte,e890`. This mismatch is consistent with the generic
+rejection message. Adding a shared UniElec identifier would advertise this
+32 MiB layout to other boards. Keep the dedicated E890 identifier and
+validate a RAM boot and recovery path before planning a stock migration.
+
 ### Independent build comparison
 
 A second build from the pinned archive on Debian with three parallel jobs

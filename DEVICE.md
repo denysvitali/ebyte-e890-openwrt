@@ -60,7 +60,14 @@ unverified.
 The bootloader partition contains a U-Boot 1.1.3 version string dated
 2020-05-23 and menu text for TFTP loading into SDRAM. Menu text alone
 cannot confirm an accessible console, RAM load limits or successful
-recovery. The partition map has one firmware slot. See the
+recovery. The partition map has one firmware slot.
+
+The [868 LG12 manual](https://www.cdebyte.com/pdf-down.aspx?id=2173)
+and [915 LG12 manual](https://www.cdebyte.com/pdf-down.aspx?id=2174)
+list connector 5 as a USB debugging interface and button 6 as a factory
+settings reset (PDF page 9). Neither manual confirms access to the boot
+console over USB or a way to recover an unbootable image with the button.
+See the [stock validation result](BUILD.md#stock-upgrade-validation) and
 [hardware acceptance checks](BUILD.md#hardware-acceptance).
 
 ## Optional running-system inventory
