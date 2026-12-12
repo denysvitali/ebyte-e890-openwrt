@@ -138,6 +138,32 @@ The temporary key stays outside the release and is discarded afterward.
    procedure before permanent use. Verify reboot and persistent settings
    separately after installation.
 
+## RC3 verification record
+
+[GitHub Actions](https://github.com/denysvitali/ebyte-e890-openwrt/actions/runs/48988842607)
+built [e890-v0.1.0-rc3](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc3)
+from `4bd4fea`. All four downloaded assets matched GitHub's digests.
+The three payloads matched `SHA256SUMS`.
+
+| Asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| initramfs kernel | 5,741,691 | `1517d1ae3ba2375b344975afa2c1dc1c2847ff414a188b71efa7dcdf39c362b2` |
+| SquashFS sysupgrade | 5,832,965 | `2372729adafed4d9f3eedfa76f890348d7826bf31e2bc35546a669abd8b0797a` |
+| package manifest | 4,568 | `d340808b3b3185b70ba8593eaa9cad9ed1c21af2465605fc625a8fd81fef6cf0` |
+
+Both local and published builds passed the offline checks, MIPS smoke test,
+loopback SSH key exchange and the running RC1 unit's `sysupgrade -T` test.
+The published initramfs kernel expands to 10,182,867 bytes. Both device trees,
+the radio executable, SPI and radio services, rpcd code, Ridge and LoRa scripts
+and styles matched across builds. The manifests differed only in the
+generated `luci-base` version as in RC2.
+
+The updated components ran on RC1 with the compatibility module. During
+a 40-minute EU868 observation the receiver reported no errors and counted
+zero packets. The synthetic MIPS UDP loopback test passed. No external
+uplink server was configured. The RC3 image itself has no physical boot,
+Ethernet, persistence or recovery test yet.
+
 ## RC2 verification record
 
 [GitHub Actions](https://github.com/denysvitali/ebyte-e890-openwrt/actions/runs/48981761376)

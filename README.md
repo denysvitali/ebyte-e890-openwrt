@@ -6,7 +6,8 @@ The experimental E890 LG12 32 MiB profile targets OpenWrt 25.12.6.
 One E890 gateway booted RC1 and passed Wi-Fi client, DHCP and SSH tests.
 [RC2](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc2)
 adds LuCI and SPI diagnostics. It passed the RC1 upgrade validator in
-test mode. RC3 adds a mobile dashboard and a LoRa receiver with optional
+test mode. [RC3](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc3)
+adds a mobile dashboard and a LoRa receiver with optional
 Semtech UDP uplinks. A running RC1 unit with the new components passed radio
 initialization. Firmware boot, RF reception from a known node, persistence
 and recovery require separate tests. Do not install these images from the
