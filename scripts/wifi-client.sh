@@ -31,7 +31,8 @@ fi
 ask 'Two-letter country code for this location: '
 country=$(printf '%s' "$answer" | tr a-z A-Z)
 case "$country" in [A-Z][A-Z]) ;; *) fail 'Expected a two-letter country code.' ;; esac
-ask '2.4 GHz network name (SSID): '
+echo 'This gateway will join an existing 2.4 GHz network as a client.'
+ask 'Exact SSID of your existing 2.4 GHz network: '
 ssid=$answer
 [ "${#ssid}" -ge 1 ] && [ "${#ssid}" -le 32 ] || fail 'SSID must be 1 to 32 bytes.'
 ask 'Security [2 = WPA2, 3 = WPA3, default 2]: '
@@ -73,6 +74,7 @@ uci set wireless.radio0.disabled=0
 uci set wireless.e890_sta=wifi-iface
 uci set wireless.e890_sta.device=radio0
 uci set wireless.e890_sta.mode=sta
+uci set wireless.e890_sta.disabled=0
 uci set wireless.e890_sta.network=wwan
 uci set wireless.e890_sta.encryption="$encryption"
 # Quote UCI batch values so the passphrase is absent from process arguments.
@@ -109,14 +111,33 @@ uci set dropbear.e890_wifi.RootPasswordAuth="$(get dropbear.main.RootPasswordAut
 for c in $configs; do uci commit "$c"; done
 chmod 600 /etc/config/wireless
 wifi reload
-echo 'Waiting for association and DHCP...'
+echo 'Waiting up to 60 seconds for the station, association and DHCP...'
+state=''
 address=''
-for i in $(seq 1 45); do
+for i in $(seq 1 60); do
     sleep 1
+    iface=$(iw dev | awk '$1=="Interface" {name=$2} $1=="type" && $2=="managed" {print name; exit}')
+    if [ -z "$iface" ]; then
+        next='No station interface yet.'
+    elif iw dev "$iface" link 2>/dev/null | grep -q '^Connected to '; then
+        next='Station linked. Waiting for DHCP.'
+    else
+        next='Station created. Waiting for Wi-Fi association.'
+    fi
+    if [ "$next" != "$state" ]; then
+        state=$next
+        echo "$state"
+    fi
     address=$(ifstatus wwan 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].address' 2>/dev/null || true)
     [ -z "$address" ] || break
 done
-[ -n "$address" ] || fail 'No DHCP lease. Check SSID, passphrase, security and 2.4 GHz availability.'
+if [ -z "$address" ]; then
+    wifi status radio0 | grep -E '"(up|pending|disabled|retry_setup_failed|mode)"[[:space:]]*:' || true
+    if ! ubus list wpa_supplicant | grep -qx wpa_supplicant; then
+        echo 'No wpa_supplicant service on ubus.'
+    fi
+    fail "No DHCP lease. Last state: $state"
+fi
 case "$address" in 192.168.1.*) fail 'Wireless overlaps the default wired LAN. Use a different subnet.' ;; esac
 fw4 check
 /etc/init.d/firewall reload

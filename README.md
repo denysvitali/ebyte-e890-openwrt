@@ -15,6 +15,10 @@ Read [AGENTS.md](AGENTS.md) before contributing.
 
 ## Join a Wi-Fi network on RC1
 
+The gateway acts as a **Wi-Fi client**. Use the exact SSID and password
+of an existing 2.4 GHz network reachable from your management computer.
+The gateway does not broadcast a new network.
+
 From a workstation with the gateway connected directly by Ethernet,
 run this in a local checkout. Keep the cable connected throughout.
 
@@ -34,6 +38,13 @@ hosts in it. The upstream subnet must differ from the wired LAN.
 The helper leaves Ethernet and its SSH listener in place. It adds a DHCP
 client and a separate firewall zone with no forwarding. The Wi-Fi SSH
 listener accepts connections from the selected source through that zone.
+
+To check visibility before setup or after rollback, run
+`ssh -t root@192.168.1.1 "$(cat scripts/check-radio.sh)"`. On an idle
+radio this briefly creates a managed interface, checks the requested SSID
+without displaying network names, then removes the interface. Hidden
+networks may be absent from scan results. An empty `iw dev` after rollback
+is expected because it lists local interfaces.
 
 The helper prints the DHCP address on success. Test SSH from the allowed
 network before unplugging Ethernet. If the lease times out, the helper
