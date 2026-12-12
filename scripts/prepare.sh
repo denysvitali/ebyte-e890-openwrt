@@ -15,6 +15,12 @@ cat "$repo/board/profile.mk" >> "$ramips/image/mt76x8.mk"
 sed -i '/^\s*creality,wb-01|/a\	ebyte,e890|\\' "$network"
 grep -Fq 'ebyte,e890|\' "$network"
 sed -i "/^config dropbear main/a\\	option DirectInterface 'lan'" package/network/services/dropbear/files/dropbear.config
+"$repo/scripts/feeds.sh" .
+cp -R "$repo/package/e890-radio" package/
+sed -i -e '/list listen_/s/0\.0\.0\.0:/127.0.0.1:/' \
+    -e '/list listen_/s/\[::\]:/192.168.1.1:/' \
+    -e '/option redirect_https/s/0$/1/' package/network/services/uhttpd/files/uhttpd.config
+"$repo/theme/install.sh" "$PWD/files"
 cp "$repo/board/config" .config
 make defconfig
 while read -r line; do grep -Fxq "$line" .config || { echo "Missing $line"; exit 1; }; done < "$repo/board/config"

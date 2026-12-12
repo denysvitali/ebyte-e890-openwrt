@@ -13,7 +13,29 @@ See the [build and test guide](BUILD.md) and
 See [DEVICE.md](DEVICE.md) for the inventory procedure and current evidence.
 Read [AGENTS.md](AGENTS.md) before contributing.
 
-## Join a Wi-Fi network on RC1
+## LuCI on RC2
+
+On an isolated Ethernet connection, open [LuCI](https://192.168.1.1/).
+The gateway generates a self-signed certificate. Verify it over the trusted
+link and set a unique root password before connecting to a shared network.
+Ridge follows the browser's light or dark preference. To switch back, use
+**System → System → Language and Style → Design** and select Bootstrap.
+Ridge uses local artwork and the installed Bootstrap templates.
+
+The default web listeners are limited to LAN and loopback. To enable
+HTTPS over Wi-Fi after completing the client setup below, reserve the
+current DHCP address upstream and run this from the wired workstation.
+
+```sh
+ssh -T root@192.168.1.1 'sh -s' < scripts/wifi-https.sh
+```
+
+The helper adds a listener on the current lease and copies the SSH source
+restriction into a separate IPv4 rule for TCP 443. It restarts uhttpd when
+the wireless uplink comes up. If the lease or trusted source changes, update
+the listener and firewall rule on the wired LAN. Plain HTTP stays off Wi-Fi.
+
+## Join a Wi-Fi network on RC1 or RC2
 
 The gateway acts as a **Wi-Fi client**. Use the exact SSID and password
 of an existing 2.4 GHz network reachable from your management computer.
@@ -26,7 +48,7 @@ run this in a local checkout. Keep the cable connected throughout.
 ssh -t root@192.168.1.1 "$(cat scripts/wifi-client.sh)"
 ```
 
-The [interactive helper](scripts/wifi-client.sh) expects RC1 defaults.
+The [interactive helper](scripts/wifi-client.sh) expects the default LAN and radio settings.
 It prompts for a root password if one is missing, the local country code,
 a 2.4 GHz SSID, WPA2 or WPA3 Personal, a trusted SSH source and a hidden
 Wi-Fi passphrase. Use WPA2 for a mixed WPA2/WPA3 access point. Enter

@@ -71,8 +71,23 @@ def verify(tree, release, tmp):
     check("DirectInterface 'lan'" in dropbear, "SSH must bind to LAN")
     network = output("unsquashfs", "-cat", fs, "etc/board.d/02_network")
     check("ebyte,e890" in network, "missing network setup")
+    uhttpd = output("unsquashfs", "-cat", fs, "etc/config/uhttpd")
+    listeners = [line.split()[-1] for line in uhttpd.splitlines()
+                 if line.strip().startswith("list listen_")]
+    check(sorted(listeners) == sorted(f"{addr}:{port}" for addr in ("127.0.0.1", "192.168.1.1")
+                                      for port in (80, 443)), "unexpected web listener")
+    check("option redirect_https 1" in " ".join(uhttpd.split()), "missing HTTPS redirect")
+    for path, expected in [
+        ("etc/uci-defaults/95-ridge", "luci.main.mediaurlbase=/luci-static/ridge"),
+        ("www/luci-static/ridge/cascade.css", "../bootstrap/cascade.css"),
+        ("www/luci-static/ridge/ridge.svg", "<svg"),
+        ("etc/init.d/e890-spi", "bind_gpio_spi spi2.0 spi2 spi-lora"),
+    ]:
+        check(expected in output("unsquashfs", "-cat", fs, path), path)
     packages = {line.split()[0] for line in manifest.read_text().splitlines() if line}
-    for name in ("dropbear", "kmod-mt7603", "kmod-spi-gpio", "kmod-spi-dev"):
+    for name in ("dropbear", "kmod-mt7603", "kmod-spi-gpio", "kmod-spi-dev",
+                 "e890-radio", "luci-light", "luci-theme-bootstrap", "uhttpd", "px5g-mbedtls",
+                 "rpcd-mod-luci", "wpad-basic-mbedtls"):
         check(name in packages, name)
     meta = tmp / "metadata.json"
     subprocess.run([tree / "staging_dir/host/bin/fwtool", "-i", meta, sysupgrade], check=True)

@@ -20,8 +20,10 @@ JOBS=3 scripts/build.sh "$work"
 
 The build uses the SHA-256-pinned OpenWrt v25.12.6 archive (tag commit
 `64900e756efa667774214f9c6b17c113222e01f7`, distribution revision
-`r33311-981c978eff`) and its in-tree packages only. No external feeds are
-installed. OpenWrt builds the cross-toolchain, Linux 6.12.112, packages and
+`r33311-981c978eff`) and [two feeds](scripts/feeds.sh) from that release.
+The packages revision is `093d551675b1119a06ef224d419905e8d6b2af1a` and
+LuCI is `75a306df84a020c57a631ef5b4c02ace56d93387`. The script checks
+both archives against pinned hashes. OpenWrt builds the cross-toolchain, Linux 6.12.112, packages and
 filesystems. The mt76 driver package includes upstream prebuilt MT7628
 Wi-Fi microcontroller firmware. No file from a device dump is a build input.
 
@@ -31,6 +33,28 @@ and image recipe, selects a single Ethernet LAN and binds Dropbear to that
 LAN. The stock Wi-Fi configuration is absent. The console is configured
 for 57600 baud. The SPI mapping is provisional. Neither a packet forwarder
 nor cellular provisioning is included. No password or access key is embedded.
+
+## RC2 additions
+
+Use the RC1 tag for the minimal baseline. RC2 includes LuCI Light, local
+certificate generation, the [Ridge theme](theme/) and an E890 SPI service.
+The service checks the board and both sysfs paths before binding spidev.
+It leaves the flash controller alone. No radio process starts at boot.
+
+The [radio package](package/e890-radio/) builds the host code from the
+pinned [Semtech SX1302 HAL V2.1.0](https://github.com/Lora-net/sx1302_hal/tree/V2.1.0).
+It includes upstream precompiled concentrator microcode. The local patch
+skips the reference design's I²C temperature sensor on the half-duplex
+diagnostic path. No I²C bus was observed. This does not implement temperature
+compensation or packet reception.
+
+On an idle, matching board, `e890-radio probe` checks the revision on
+`/dev/spidev2.0` before selecting the model ID register. An unrecognized
+revision stops the test. Only on a confirmed EU868 module, use
+`e890-radio init-eu868` to pulse reset, check identification and request
+receive-only initialization on 868.1, 868.3 and 868.5 MHz. Success requires
+a running concentrator counter. The current test unit did not pass the
+identification step. No packet forwarding or transmit test is implemented.
 
 ## Release and offline checks
 

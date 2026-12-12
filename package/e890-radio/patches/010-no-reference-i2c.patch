@@ -1,0 +1,10 @@
+--- a/libloragw/src/loragw_hal.c
++++ b/libloragw/src/loragw_hal.c
+@@ -1095 +1095,2 @@
+-    if (CONTEXT_COM_TYPE == LGW_COM_SPI) {
++    /* E890 has no STTS751 bus and uses half duplex. */
++    if (CONTEXT_COM_TYPE == LGW_COM_SPI && CONTEXT_BOARD.full_duplex) {
+@@ -1224 +1225,2 @@
+-    if (CONTEXT_COM_TYPE == LGW_COM_SPI) {
++    /* E890 has no STTS751 bus and uses half duplex. */
++    if (CONTEXT_COM_TYPE == LGW_COM_SPI && CONTEXT_BOARD.full_duplex) {

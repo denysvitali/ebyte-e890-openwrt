@@ -75,7 +75,7 @@ See the [stock validation result](BUILD.md#stock-upgrade-validation) and
 On the booted gateway, the operator confirmed that Linux registered
 `phy0`, configured `radio0` for 2.4 GHz and completed MT7628 Wi-Fi
 firmware initialization. The kernel also reported the firmware partition
-from `0x50000` to `0x2000000`. A [Wi-Fi client](README.md#join-a-wi-fi-network-on-rc1)
+from `0x50000` to `0x2000000`. A [Wi-Fi client](README.md#join-a-wi-fi-network-on-rc1-or-rc2)
 on the test unit associated, obtained a DHCP lease and accepted SSH.
 Live checks confirmed OpenWrt 25.12.6, Linux 6.12.112, board ID
 `ebyte,e890` and a writable JFFS2 overlay. Persistence across a restart
@@ -84,8 +84,22 @@ and recovery remain untested.
 Linux registered `spi1.0` under `spi-aux` and `spi2.0` under `spi-lora`.
 The `spidev` module was loaded, but neither peripheral had a bound driver
 or a character device. The RC1 device tree uses `linux,spidev`, which
-is absent from the 6.12.112 driver's device tree match table. The LoRa
-concentrator has yet to be identified or tested.
+is absent from the 6.12.112 driver's device tree match table. On RC1 the new
+[init service](package/e890-radio/files/e890-spi) created both character
+devices via driver override after an explicit unbind. A second start
+succeeded. Startup after reboot remains untested.
+
+The stock reset script pulses bank 0 line 11 high for 50 ms, then low for
+50 ms. The stock configuration suggests two SX1250 radios. The Semtech HAL
+read revision zero from the expected concentrator port before and after
+reset. Both GPIO buses returned all zeros on common register reads, also
+with manually clocked transfers. This is inconclusive. Confirm the installed
+module, power, reset and signal routing before relying on the SPI mapping.
+
+LuCI was added to the running RC1 system after boot. Wired and wireless
+HTTPS served the login form. A browser test over Wi-Fi reached the overview
+and menus with Ridge at desktop and phone widths. The original RC1 images
+omit LuCI.
 
 The SPI NOR driver warned about unexpected reset recovery when entering
 four-byte address mode. RC1 declares `broken-flash-reset`. Verify flash

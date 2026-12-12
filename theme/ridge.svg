@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 420 132" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#09283b"/>
+      <stop offset="1" stop-color="#137c81"/>
+    </linearGradient>
+    <pattern id="stars" width="39" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="19" cy="4" r=".7" fill="#95e5dd" opacity=".38"/>
+    </pattern>
+  </defs>
+  <path fill="url(#sky)" d="M0 0h420v132H0z"/>
+  <path fill="url(#stars)" d="M0 0h420v132H0z"/>
+  <circle cx="363" cy="76" r="28" fill="#ffd29a"/>
+  <path fill="#51beb4" d="M0 98l80-12 40 13 60-13 38 5 55-22 43 15 37-5 39-21 28 6v68H0z"/>
+  <path fill="#247f83" d="M0 84l54 12 61 7 83-10 61 19 78-24 30 5 53-12v51H0z"/>
+  <path fill="#165165" d="M0 94l75 8 57 18 57-14 37 1 84-22 73 29 37-7v25H0z"/>
+  <path fill="#09283b" d="M0 112l97-3 59 11 34 3 81-15 28-10 27-1 39 10 55-16v41H0z"/>
+  <g stroke="#9ef6dd" stroke-width="1.6" stroke-linecap="round">
+    <path d="M299 99l10-52 10 51m-18-8 15-14h-12l13 14zm4-22h8"/>
+    <path d="M301 35a12 12 0 0 0 0 18m16 0a12 12 0 0 0 0-18"/>
+    <path opacity=".8" d="M295 29a20 20 0 0 0 0 30m28 0a20 20 0 0 0 0-30"/>
+    <path opacity=".5" d="M289 23a29 29 0 0 0 0 42m40 0a29 29 0 0 0 0-42"/>
+  </g>
+  <circle cx="309" cy="44" r="4" fill="#fff"/>
+</svg>

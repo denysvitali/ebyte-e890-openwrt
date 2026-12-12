@@ -41,5 +41,5 @@ jobs:
           sha256sum -c SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --prerelease --title "E890 LG12 experimental OpenWrt 25.12.6 ($GITHUB_REF_NAME)" \
-            --notes "Bench testing only. No physical boot or recovery test yet. Use an isolated Ethernet link and the initramfs for RAM testing. No vendor upgrade compatibility is claimed. Do not flash the sysupgrade image from stock firmware. No LoRa forwarding or cellular setup included." \
+            --notes "Bench testing only. RC2 has no physical boot or recovery test yet. LuCI with Ridge is available over HTTPS on the isolated LAN. SPI binding is enabled. The concentrator remains unconfirmed. Use an isolated Ethernet link and the initramfs for RAM testing. No vendor upgrade compatibility is claimed. Do not flash the sysupgrade image from stock firmware. No LoRa forwarding or cellular setup included." \
             *-initramfs-kernel.bin *-squashfs-sysupgrade.bin *.manifest SHA256SUMS

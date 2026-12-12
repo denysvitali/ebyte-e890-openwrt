@@ -60,9 +60,22 @@ def smoke(release, work):
     check(files["etc/rc.d/S19dropbear"].rstrip(b"\0") == b"../init.d/dropbear", "SSH startup")
     check(not any(name.endswith(("_host_key", "authorized_keys")) for name in files),
           "unexpected embedded SSH keys")
+    extra = ()
+    if "usr/sbin/e890-radio" in files:
+        for link, target in [
+            ("etc/rc.d/S48e890-spi", "../init.d/e890-spi"),
+            ("etc/rc.d/S50uhttpd", "../init.d/uhttpd"),
+            ("usr/share/ucode/luci/template/themes/ridge", "bootstrap"),
+            ("www/luci-static/ridge/mobile.css", "../bootstrap/mobile.css"),
+        ]:
+            check(files[link].rstrip(b"\0") == target.encode(), link)
+        check("etc/uhttpd.key" not in files, "unexpected embedded HTTPS key")
+        extra = ("usr/sbin/e890-radio", "etc/init.d/e890-spi", "etc/config/uhttpd",
+                 "etc/uci-defaults/95-ridge", "www/luci-static/ridge/cascade.css",
+                 "www/luci-static/ridge/ridge.svg")
     fs = work / "root.sqfs"
     fs.write_bytes(flash_data[offset:])
-    for name in PROGRAMS + SCRIPTS + ("etc/config/dropbear",):
+    for name in PROGRAMS + SCRIPTS + extra + ("etc/config/dropbear",):
         check(files[name], f"empty {name}")
         check(files[name] == subprocess.check_output(["unsquashfs", "-cat", fs, name]),
               f"RAM and SquashFS differ for {name}")

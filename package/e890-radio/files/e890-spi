@@ -1,0 +1,24 @@
+#!/bin/sh /etc/rc.common
+# Bind only the two GPIO buses on this board. SPI0 contains the boot flash.
+START=48
+
+bind_gpio_spi() {
+    local id="$1" bus="$2" platform="$3"
+    local dev="/sys/bus/spi/devices/$id"
+    [ "$(readlink -f "$dev")" = "/sys/devices/platform/$platform/spi_master/$bus/$id" ] || return 1
+    [ "$(cat "$dev/modalias")" = spi:spidev ] || return 1
+    if [ ! -L "$dev/driver" ]; then
+        echo spidev > "$dev/driver_override" || return 1
+        echo "$id" > /sys/bus/spi/drivers/spidev/bind || return 1
+    fi
+    [ "$(readlink -f "$dev/driver")" = /sys/bus/spi/drivers/spidev ] &&
+        [ -c "/dev/spidev${id#spi}" ]
+}
+
+start() {
+    [ "$(cat /tmp/sysinfo/board_name)" = ebyte,e890 ] || return 1
+    [ -d /sys/bus/spi/drivers/spidev ] || modprobe spidev || return 1
+    [ -d /sys/bus/platform/drivers/spi_gpio ] || modprobe spi-gpio || return 1
+    bind_gpio_spi spi1.0 spi1 spi-aux || return 1
+    bind_gpio_spi spi2.0 spi2 spi-lora
+}

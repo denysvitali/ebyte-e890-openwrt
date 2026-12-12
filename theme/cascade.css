@@ -1,0 +1,119 @@
+/* Ridge for E890. Reuse LuCI's controls, accessibility and translations. */
+@import url("../bootstrap/cascade.css");
+
+:root, :root[data-darkmode] {
+	--font-sans: system-ui, sans-serif;
+	--primary-color-high: #006e70;
+	--primary-color-medium: #005a60;
+	--primary-color-low: #07444c;
+	--text-color-h: 202;
+	--text-color-s: 42%;
+	--background-color-h: 196;
+	--background-color-s: 23%;
+	--surface: #f1f6f7;
+	--accent: #006c70;
+	--ink: white;
+}
+:root[data-darkmode=true] {
+	--background-color-l: 13%;
+	--background-color-s: 34%;
+	--text-color-s: 22%;
+	--surface: #0b1820;
+	--primary-color-high: #65e4ce;
+	--primary-color-medium: #56cebe;
+	--primary-color-low: #40baac;
+	--accent: #68e4cb;
+	--ink: #062733;
+}
+body { background: var(--surface); font: 14px/1.5 var(--font-sans); }
+header {
+	background: #09283b;
+	box-shadow: 0 3px 12px #001c3220;
+	margin-bottom: 24px;
+}
+header .brand { margin: 0; font-weight: 650; }
+header .brand::before { content: "E890"; color: #72e2cb; margin-right: .5em; }
+header a, header .nav .dropdown-menu li a { color: #d3e6ee; text-shadow: none; }
+header .nav .dropdown-menu { background: #103349; border-radius: 0 0 9px 9px; }
+header .nav .dropdown-menu li a { padding-block: 8px; }
+header .nav .active > a, header .nav .dropdown-menu li a:hover {
+	color: #8bf8de;
+	background: #174458;
+}
+#maincontent { padding-inline: clamp(6px, 2vw, 20px); }
+#maincontent h2 { font-weight: 650; letter-spacing: -.025em; }
+#maincontent .cbi-section {
+	background: var(--background-color-high);
+	border: 1px solid var(--border-color-medium);
+	border-radius: 12px;
+	padding: clamp(8px, 1.6vw, 20px);
+	margin-bottom: 16px;
+	box-shadow: 0 3px 7px #052d3906;
+}
+#maincontent .cbi-section h3 { font-size: 17px; font-weight: 650; }
+.btn, .cbi-button, select, input { border-radius: 6px; }
+.btn.cbi-button-apply, .btn.cbi-button-save {
+	color: var(--ink);
+	background: var(--accent);
+	text-shadow: none;
+}
+#modal_overlay:has(> .login) {
+	display: flex;
+	background: radial-gradient(ellipse at top, #19485b, #061b2a 85%);
+	padding: 18px;
+}
+#modal_overlay > .modal.login {
+	margin: auto;
+	padding: 0 28px 28px;
+	width: 100%;
+	min-width: 0;
+	max-width: 420px;
+	border: 0;
+	border-radius: 18px;
+	box-shadow: 0 22px 72px #0005, 0 0 0 1px #b0e7ea30;
+	overflow: hidden;
+	flex-shrink: 0;
+}
+.modal.login::before {
+	content: "E890";
+	display: flex;
+	align-items: center;
+	height: 132px;
+	margin: 0 -28px 22px;
+	padding-left: 28px;
+	background: #09283b url("ridge.svg") center / cover;
+	color: white;
+	font: 700 36px/1 var(--font-sans);
+	letter-spacing: -.04em;
+}
+.modal.login h4 { font: 650 19px/1.4 var(--font-sans); margin: 0 0 14px; }
+.modal.login hr { display: none; }
+.modal.login :is(.cbi-section, .cbi-section-node, .cbi-value, .cbi-value-field, .cbi-value-title) {
+	display: block;
+	width: 100%;
+	padding: 0;
+	margin: 0;
+	border: 0;
+	text-align: left;
+	float: none;
+}
+.modal.login .cbi-value-title { font-size: 14px; font-weight: 550; margin: 12px 0 6px; }
+.modal.login .cbi-value-field input {
+	width: 100%;
+	height: 44px;
+	padding: 0 12px;
+	font-size: 16px;
+	border-radius: 8px;
+}
+.modal.login input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px #22b6a530; }
+#modal_overlay > .modal.login > button.important {
+	margin: 16px 0 0;
+	color: var(--ink);
+	background: var(--accent);
+	height: 46px;
+	border: 0;
+	border-radius: 8px;
+	font-weight: 650;
+	text-shadow: none;
+}
+#modal_overlay > .modal.login > button.important:hover { filter: brightness(1.1); }
