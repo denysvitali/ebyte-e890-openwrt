@@ -107,7 +107,7 @@ Confirm the bootloader can decompress this much data before a RAM test.
 
 The stock E890-868/915LG12-V1.1 web interface rejected the published RC1
 sysupgrade file during its upload check (`sysupgrade -T`). The device
-continued running Linux 4.14.91. No flash operation was started.
+continued running Linux 4.14.91. That check performed no write.
 
 The stock checker requires an exact board name in the image metadata.
 The stock device tree lists `unielec,u7628-01-128m-16m` first, while RC1
@@ -115,6 +115,24 @@ declares only `ebyte,e890`. This mismatch is consistent with the generic
 rejection message. Adding a shared UniElec identifier would advertise this
 32 MiB layout to other boards. Keep the dedicated E890 identifier and
 validate a RAM boot and recovery path before planning a stock migration.
+
+### Hardware test status
+
+A subsequent bench attempt used the published RC1 sysupgrade image with
+fresh settings and the stock compatibility override. The web interface
+reported the expected size and SHA-256 and acknowledged starting the
+flash. The previous wireless management connection then dropped. This
+does not verify the write, boot or recovery. Do not treat this attempt as
+an installation procedure.
+
+RC1 sets up the Ethernet jack as LAN with a DHCP server. It has no LuCI
+web interface and does not join the previous wireless network. For an
+already installed unit, connect one computer directly to the gateway on
+an isolated link. Request a DHCP lease or use `192.168.1.2/24` on that
+computer. Check `ssh root@192.168.1.1` on the direct link. Set a new
+password with `passwd` before connecting to a shared network. Check
+`uname -r` for `6.12.112` and `cat /tmp/sysinfo/board_name` for
+`ebyte,e890`. Keep raw output private.
 
 ### Independent build comparison
 
