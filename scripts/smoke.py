@@ -1,4 +1,5 @@
 """Run offline MIPS userspace checks on a trusted E890 release directory."""
+import json
 import lzma
 from pathlib import Path
 import re
@@ -121,8 +122,20 @@ def run_mips(work):
         subprocess.run(busybox + ["sh", "-n", work / script], check=True)
     subprocess.run(emulator + [work / "usr/sbin/dropbear", "-V"], check=True)
     if (work / "usr/lib/libjson-c.so.5").exists():
-        profile = subprocess.check_output(emulator + [work / "usr/sbin/e890-radio", "tx-profile"])
+        radio = work / "usr/sbin/e890-radio"
+        profile = subprocess.check_output(emulator + [radio, "tx-profile"])
         check(profile.strip() == b'{"ready":false}', "expected disabled transmitter")
+        if b"check-fifo-eu868" in radio.read_bytes():
+            for region, count in (("EU868", 9), ("US915", 8), ("KR920", 7)):
+                raw = subprocess.check_output(emulator + [radio, "plan", region, "1", "1"])
+                plan = json.loads(raw)
+                channels = plan["channels"]
+                check(plan["state"] == "stopped" and len(channels) == count, region)
+                check(all(c["bandwidth"] == 125 for c in channels[:8]), "multi-SF plan")
+                if region == "EU868":
+                    check(channels[1]["hz"] == channels[8]["hz"] == 868300000 and
+                          channels[8]["bandwidth"] == 250 and channels[8]["sf"] == 7, "DR6 plan")
+            print("MIPS receive plan checks passed")
     # Exercise the installed board case with stub UCI functions, offline.
     script = (work / SCRIPTS[0]).read_text().split("ramips_setup_interfaces()", 1)[1]
     script = script.split("ramips_setup_macs()", 1)[0]

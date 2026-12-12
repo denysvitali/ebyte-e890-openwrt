@@ -55,7 +55,7 @@ The downlink path has only been tested with a simulated radio. See
 ### Checking reception
 
 **Listening** means the receiver is running. A quiet dashboard alone cannot
-establish whether reception works. On `main` after RC4, open **LoRa →
+establish whether reception works. From RC5 on, open **LoRa →
 Receiver → Packet activity → Receiver diagnostics**. The service samples the
 modem and both radio chains every two seconds. See the
 [diagnostic fields](BUILD.md#receiver-diagnostics).
@@ -65,6 +65,12 @@ node on the same plan and sync word. For example, compare an EU868 public
 LoRaWAN uplink on 868.1 MHz, SF7, 125 kHz against the **Valid** counter
 and that channel's packet count at the same time. Forwarding is unnecessary
 for this test. A network server is needed to confirm end-to-end delivery.
+
+In the EU868 plan, 868.3 MHz appears twice. The eight multi-SF channels
+use 125 kHz. An additional SF7 receiver on the same frequency supports
+250 kHz uplinks (DR6). Each row has its own counters. See the
+[standalone receive test](BUILD.md#receiver-diagnostics) for a way to
+check the packet buffer without a network server.
 
 ## LuCI on RC2 and later
 

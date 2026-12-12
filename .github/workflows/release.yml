@@ -49,5 +49,5 @@ jobs:
           sha256sum -c SHA256SUMS
           gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
             --prerelease --title "E890 LG12 experimental OpenWrt 25.12.6 ($GITHUB_REF_NAME)" \
-            --notes "Bench testing only. RC4 adds experimental scheduled EU868 downlinks to the Ridge LoRa controls. Receiver, forwarding and transmission default to off. No power profile is included. Downlinks have only been tested with simulated hardware. Confirm the module, antenna, calibration and local limits before any RF test. Use an isolated Ethernet link and the initramfs for RAM testing. No physical boot or recovery test of this image yet. Do not flash from stock firmware." \
+            --notes "Bench testing only. RC5 adds EU868 SF7/250 kHz reception, startup checks, live radio diagnostics and a standalone FIFO test. Known-node reception remains unverified. Receiver, forwarding and transmission default to off. No transmit power profile is included. Downlinks have only been tested with simulated hardware. Use an isolated Ethernet link and the initramfs for RAM testing. No physical boot or recovery test of this image yet. Do not flash from stock firmware." \
             *-initramfs-kernel.bin *-squashfs-sysupgrade.bin *.manifest SHA256SUMS

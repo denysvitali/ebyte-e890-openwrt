@@ -16,7 +16,7 @@ int main(void)
             char band[] = {b, 0};
             assert(select_plan(p, regions[i], band, "0"));
             assert(!p->public && !strcmp(p->name, regions[i]));
-            assert(p->count == (i < 5 ? 8 : 7));
+            assert(p->count == (i == 0 ? 9 : i < 5 ? 8 : 7));
             if (i == 1 || i == 2) {
                 int start = i == 1 ? 902300000 : 915200000;
                 assert(p->hz[0] == start + (b - '1') * 1600000);
@@ -27,7 +27,7 @@ int main(void)
             for (unsigned j = 0; j < p->count; ++j) {
                 int chain = rf_chain(p, j);
                 assert(abs(p->hz[j] - p->center[chain]) <= 400000);
-                for (unsigned k = 0; k < j; ++k)
+                for (unsigned k = 0; k < j && j < SERVICE_IF; ++k)
                     assert(p->hz[j] != p->hz[k]);
             }
         }
@@ -39,6 +39,7 @@ int main(void)
     assert(!select_plan(p, "US915", "1a", "0"));
     assert(select_plan(p, "EU868", "1", "1"));
     assert(p->hz[0] == 868100000 && p->hz[7] == 867900000);
+    assert(p->hz[SERVICE_IF] == 868300000 && rf_chain(p, SERVICE_IF) == 1);
     m.started = 10;
     write_stats(stdout, &m, 10, "running", "");
     add_diagnostics(&m.diag, true, 98, 101, 1, 0, 255);
@@ -54,4 +55,6 @@ int main(void)
     write_stats(stdout, &m, 905, "running", "");
     add_sample(&m, 909, 0, 1, 7, -112, 4);
     write_stats(stdout, &m, 970, "running", "");
+    add_sample(&m, 980, SERVICE_IF, 1, 7, -95, 7);
+    write_stats(stdout, &m, 980, "running", "");
 }

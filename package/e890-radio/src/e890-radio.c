@@ -10,13 +10,13 @@
 #include <sys/ioctl.h>
 #include <time.h>
 #include <unistd.h>
-#include "monitor.h"
+#include "rxconfig.h"
 #include "uplink.h"
 #include "downlink.h"
 #include "loragw_reg.h"
 #include "loragw_sx1302.h"
+#include "loragw_sx1302_rx.h"
 
-#define PORT "/dev/spidev2.0"
 #define LOCK "/var/run/e890-radio.lock"
 #define STATUS "/var/run/e890-radio.json"
 #define FORWARD "/var/run/e890-forward.json"
@@ -59,7 +59,7 @@ static int publish(const struct monitor *m, const char *state, const char *error
 static int show_status(void)
 {
     struct monitor empty = {0};
-    char buf[4096];
+    char buf[8192];
     FILE *in = fopen(STATUS, "r");
     if (!in) {
         bool missing = errno == ENOENT;
@@ -101,7 +101,7 @@ static const char *claim_radio(void)
         return "status";
     if (flock(fd, LOCK_EX | LOCK_NB))
         return errno == EWOULDBLOCK ? "busy" : "status";
-    return access(PORT, R_OK | W_OK) ? "spi" : NULL;
+    return access(RADIO_PORT, R_OK | W_OK) ? "spi" : NULL;
 }
 
 static int reset_radio(void)
@@ -133,7 +133,7 @@ static const char *identify(struct monitor *m)
 {
     int32_t version;
     sx1302_model_id_t model;
-    if (lgw_connect(LGW_COM_SPI, PORT))
+    if (lgw_connect(LGW_COM_SPI, RADIO_PORT))
         return "spi";
     const char *error = NULL;
     if (lgw_reg_r(SX1302_REG_COMMON_VERSION_VERSION, &version)) {
@@ -160,41 +160,11 @@ static const char *identify(struct monitor *m)
     return error;
 }
 
-static int configure(const struct channel_plan *p)
-{
-    struct lgw_conf_board_s board = {
-        .lorawan_public = p->public, .clksrc = 0, .full_duplex = false,
-        .com_type = LGW_COM_SPI, .com_path = PORT
-    };
-    struct lgw_conf_rxrf_s rf = {
-        .enable = true, .type = LGW_RADIO_TYPE_SX1250,
-        .single_input_mode = true, .tx_enable = false, .rssi_offset = -215.4f
-    };
-    struct lgw_conf_rxif_s ch = {
-        .enable = true, .bandwidth = BW_125KHZ, .datarate = DR_LORA_SF7
-    };
-    if (lgw_board_setconf(&board))
-        return -1;
-    for (unsigned i = 0; i < 2; ++i) {
-        rf.freq_hz = p->center[i];
-        rf.tx_enable = i == 0 && downlink_ready();
-        if (lgw_rxrf_setconf(i, &rf))
-            return -1;
-    }
-    for (unsigned i = 0; i < p->count; ++i) {
-        ch.rf_chain = rf_chain(p, i);
-        ch.freq_hz = p->hz[i] - p->center[ch.rf_chain];
-        if (lgw_rxif_setconf(i, &ch))
-            return -1;
-    }
-    return 0;
-}
-
 /* Keep all SPI access inside the running worker, even for status requests. */
 static void sample_modem(struct diagnostics *d, unsigned channels)
 {
     int32_t modem, clocks, correlators, sf, a, b, sync, payload, good;
-    int32_t mask = (1 << channels) - 1;
+    int32_t mask = (1 << (channels > SERVICE_IF ? SERVICE_IF : channels)) - 1;
     d->available = false;
     if (lgw_reg_r(SX1302_REG_COMMON_GEN_CONCENTRATOR_MODEM_ENABLE, &modem) ||
         lgw_reg_r(SX1302_REG_RX_TOP_CORR_CLOCK_ENABLE_CLK_EN, &clocks) ||
@@ -259,20 +229,65 @@ static const char *receive_loop(struct monitor *m, uint32_t counter)
     return NULL;
 }
 
-static const char *start_rx(struct monitor *m, bool continuous)
+/* On an idle radio only. Never pass failed receptions to the packet forwarder. */
+static const char *check_fifo(void)
+{
+    rx_buffer_t buffer;
+    rx_packet_t packet;
+    unsigned sync = 0, header = 0, other = 0, bad = 0;
+    unsigned start = seconds();
+    const char *error = "spi";
+    alarm(150);
+    if (lgw_reg_w(SX1302_REG_RX_TOP_RX_BUFFER_STORE_SYNC_FAIL_META, 1) ||
+        lgw_reg_w(SX1302_REG_RX_TOP_RX_BUFFER_STORE_HEADER_ERR_META, 1))
+        goto restore;
+    while (!stopping && seconds() - start < 120) {
+        if (rx_buffer_new(&buffer) || rx_buffer_fetch(&buffer))
+            goto restore;
+        while (buffer.buffer_pkt_nb) {
+            if (rx_buffer_pop(&buffer, &packet)) {
+                ++bad;
+                break;
+            }
+            if (packet.sync_error)
+                ++sync;
+            else if (packet.header_error)
+                ++header;
+            else
+                ++other;
+        }
+        usleep(100000);
+    }
+    printf("FIFO observation %us, sync failures %u, header failures %u, "
+           "other events %u, parse errors %u\n", seconds() - start, sync, header, other, bad);
+    error = bad ? "receive" : NULL;
+restore:
+    alarm(30);
+    if (lgw_reg_w(SX1302_REG_RX_TOP_RX_BUFFER_STORE_HEADER_ERR_META, 0))
+        error = "spi";
+    if (lgw_reg_w(SX1302_REG_RX_TOP_RX_BUFFER_STORE_SYNC_FAIL_META, 0))
+        error = "spi";
+    return error;
+}
+
+static const char *start_rx(struct monitor *m, bool continuous, bool fifo)
 {
     if (continuous && uplink_prepare() &&
         (strcmp(m->plan.name, "EU868") || !downlink_configure()))
         return "config";
-    if (configure(&m->plan) || lgw_start())
+    if (configure_radio(&m->plan, downlink_ready()) || lgw_start())
         return "init";
     uint32_t before, after;
     const char *error = "clock";
-    if (!lgw_get_instcnt(&before)) {
+    if (!check_tuning(&m->plan)) {
+        error = "tuning";
+    } else if (!lgw_get_instcnt(&before)) {
         usleep(200000);
         if (!lgw_get_instcnt(&after) && after - before >= 150000 && after - before <= 1000000) {
             if (continuous)
                 error = receive_loop(m, after);
+            else if (fifo)
+                error = check_fifo();
             else {
                 printf("Concentrator clock advanced %u us. EU868 receive-only initialization passed.\n",
                        (unsigned)(after - before));
@@ -291,6 +306,7 @@ int main(int argc, char **argv)
     bool probe = argc == 2 && !strcmp(argv[1], "probe");
     bool json = argc == 2 && !strcmp(argv[1], "probe-json");
     bool init = argc == 2 && !strcmp(argv[1], "init-eu868");
+    bool fifo = argc == 2 && !strcmp(argv[1], "check-fifo-eu868");
     bool plan = argc == 5 && !strcmp(argv[1], "plan");
     bool run = argc == 5 && !strcmp(argv[1], "receive");
     if (argc == 2 && !strcmp(argv[1], "tx-profile")) {
@@ -299,13 +315,14 @@ int main(int argc, char **argv)
     }
     if (argc == 2 && !strcmp(argv[1], "status"))
         return show_status();
-    if (!probe && !json && !init && !plan && !run) {
-        fputs("Usage: e890-radio probe | probe-json | init-eu868 | status | tx-profile | "
+    if (!probe && !json && !init && !fifo && !plan && !run) {
+        fputs("Usage: e890-radio probe | probe-json | init-eu868 | check-fifo-eu868 | status | tx-profile | "
               "{plan|receive} REGION SUBBAND PUBLIC\n", stderr);
         return 2;
     }
-    if (init) {
+    if (init || fifo)
         select_plan(&m.plan, "EU868", "1", "1");
+    if (init) {
         m.plan.count = 3;
         m.plan.center[0] = 868300000;
     }
@@ -322,9 +339,11 @@ int main(int argc, char **argv)
             return 1;
     }
     const char *error = claim_radio();
-    if (run && (!error || !strcmp(error, "spi"))) {
+    if (fifo || run) {
         signal(SIGTERM, stop_receiver);
         signal(SIGINT, stop_receiver);
+    }
+    if (run && (!error || !strcmp(error, "spi"))) {
         unlink(FORWARD);
         if (!valid)
             error = "config";
@@ -332,7 +351,7 @@ int main(int argc, char **argv)
             error = "status";
     }
     alarm(30);
-    if (!error && (init || run) && reset_radio())
+    if (!error && (init || fifo || run) && reset_radio())
         error = "reset";
     if (!error)
         error = identify(&m);
@@ -343,8 +362,8 @@ int main(int argc, char **argv)
     }
     if (!error && !run)
         printf("Semtech %s, silicon revision 0x%02x\n", m.model, m.revision);
-    if (!error && !stopping && (init || run))
-        error = start_rx(&m, run);
+    if (!error && !stopping && (init || fifo || run))
+        error = start_rx(&m, run, fifo);
     if (run && (!error || strcmp(error, "busy"))) {
         unlink(FORWARD);
         if (stopping)

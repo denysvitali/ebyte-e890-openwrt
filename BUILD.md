@@ -68,6 +68,10 @@ AS923-1, and IN865 have eight channels per plan. KR920 and RU864 have seven.
 US915 and AU915 support sub-bands 1 through 8. Presets use
 [The Things Network frequency plans](https://github.com/TheThingsNetwork/lorawan-frequency-plans)
 and the Semtech AS923 SX1250 example. Confirm these match the local server.
+RC5 adds the [EU868 standard LoRa channel](https://github.com/Lora-net/sx1302_hal/blob/V2.1.0/packet_forwarder/global_conf.json.sx1250.EU868)
+on IF8 at 868.3 MHz, SF7 and 250 kHz for reception. IF1 still receives
+125 kHz at the same frequency. Both use radio 1. The wider receiver does
+not change the downlink limits.
 There is no 500 kHz, FSK, GPS or fine timestamp support.
 
 The [LuCI app](package/luci-app-e890/) calls a scoped rpcd service. The
@@ -82,6 +86,9 @@ Run the host tests and, after building, the MIPS tests with QEMU. The
 tests use loopback, synthetic payloads and a simulated radio. They check
 CRC filters, status reports, acknowledgments, malformed requests, timing
 across counter wrap, power checks and airtime limits across restarts.
+`test-rx.py` links the production channel configuration and patched
+Semtech HAL. It substitutes SPI reads to check channel readback and
+passes synthetic FIFO records through `lgw_receive()` on both RF chains.
 
 ```sh
 sh package/e890-radio/tests/test-monitor.sh
@@ -101,7 +108,7 @@ Missing readings are reported as null.
 | --- | --- |
 | Modem | The multi-SF modem is enabled and the channel, clock and spreading factor masks match the plan |
 | Raw RSSI A and B | Minimum and maximum decimator readings since start, in raw units. Variation can reflect noise |
-| Sync errors, payload errors, good packets | Current 8-bit chip counters. They can reset and cannot be compared directly with session totals |
+| Sync errors, payload errors, good packets | Current 8-bit multi-SF chip counters. They can reset and exclude the separate SF7 receiver |
 | HAL packets | Packets returned to the worker before modulation, channel and CRC checks |
 
 Compare changes during a known uplink. If the chip counts good packets
@@ -109,6 +116,24 @@ and the HAL count stays flat, check the path between the FIFO and the
 worker. If HAL packets increase but channel counts stay flat, check the
 channel and packet type. With no known traffic, neither changing RSSI nor
 sync errors alone confirms that the antenna path works.
+
+RC5 checks the chip's channel offsets, radio assignments and sync settings
+at startup. For EU868 it also verifies the service modem's enable bit,
+bandwidth and SF. A read error or mismatch stops startup with `tuning`.
+These checks cannot establish the physical band or antenna performance.
+
+On an idle EU868 unit, `e890-radio check-fifo-eu868` runs a two-minute
+receive-only test on the public plan. Stop the receiver first in LuCI.
+The command takes the same exclusive lock, resets the concentrator and
+temporarily enables sync and header failure metadata. It counts records
+read from the chip's FIFO without logging payloads or opening a network
+socket. It restores the normal metadata settings and stops the HAL on
+exit. Restart the receiver in LuCI to resume normal operation.
+
+Failed sync records show that the host can read hardware events. Other
+events can include frames with bad or absent CRC. An empty buffer is
+inconclusive. Use a known uplink with the normal receiver to verify CRC,
+frequency and packet counts.
 
 ## Experimental EU868 downlinks
 

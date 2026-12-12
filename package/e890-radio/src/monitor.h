@@ -5,7 +5,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#define CHANNELS 8
+#define SERVICE_IF 8
+#define CHANNELS (SERVICE_IF + 1)
 #define MINUTES 15
 
 struct channel_plan {

@@ -5,11 +5,12 @@
 #include <stdlib.h>
 #include <string.h>
 
-/* Multi-SF uplinks only. TTN lorawan-frequency-plans, plus AS923-1 from
+/* IF0..7 are multi-SF, IF8 is SF7/BW250. TTN lorawan-frequency-plans, plus AS923-1 from
  * Semtech's global_conf.json.sx1250.AS923.USB. Centers and channels in Hz. */
 static const struct channel_plan presets[] = {
     { "EU868", {867500000, 868500000},
-      {868100000, 868300000, 868500000, 867100000, 867300000, 867500000, 867700000, 867900000}, .count = 8 },
+      {868100000, 868300000, 868500000, 867100000, 867300000, 867500000, 867700000, 867900000,
+       868300000}, .count = 9 },
     { "US915", {902700000, 903400000},
       {902300000, 902500000, 902700000, 902900000, 903100000, 903300000, 903500000, 903700000}, .count = 8 },
     { "AU915", {915600000, 916300000},
@@ -77,7 +78,7 @@ void add_diagnostics(struct diagnostics *d, bool modem, int a, int b, int sync,
 void add_sample(struct monitor *m, unsigned now, unsigned index, int crc, unsigned sf,
                 float rssi, float snr)
 {
-    if (index >= m->plan.count || sf < 5 || sf > 12)
+    if (index >= m->plan.count || sf < 5 || sf > 12 || (index == SERVICE_IF && sf != 7))
         return;
     struct counts *groups[] = { &m->total, &m->channel[index] };
     for (unsigned i = 0; i < 2; ++i) {
@@ -141,6 +142,10 @@ void write_stats(FILE *out, const struct monitor *m, unsigned now, const char *s
     fputs(",\"channels\":[", out);
     for (unsigned i = 0; i < p->count; ++i) {
         fprintf(out, "%s{\"hz\":%d", i ? "," : "", p->hz[i]);
+        if (i == SERVICE_IF)
+            fputs(",\"bandwidth\":250,\"sf\":7", out);
+        else
+            fputs(",\"bandwidth\":125", out);
         write_counts(out, &m->channel[i]);
         fputc('}', out);
     }

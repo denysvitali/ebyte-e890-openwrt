@@ -16,6 +16,7 @@ const probe = endpoint('probe');
 const forward = endpoint('forward', ['enabled', 'host', 'port', 'eui', 'crc', 'interval', 'downlink', 'down_port']);
 
 const errors = {
+	tuning: _('Could not verify the channel plan on the radio.'),
 	board: _('This board does not match the E890 profile.'),
 	busy: _('Another process is using the radio. Stop it before checking again.'),
 	spi: _('The LoRa SPI device is unavailable. Check the SPI service.'),
@@ -64,14 +65,22 @@ function signal(value) {
 function channelTable(channels, live) {
 	if (!channels?.length) return E('p', [_('No channel plan available.')]);
 	const digits = channels.some(c => c.hz % 1000) ? 4 : 3;
+	const serviceFrequencies = new Set(channels.filter(c => c.sf).map(c => c.hz));
 	return E('table', { 'aria-label': _('Channel frequencies and packet counts') }, [
 		E('thead', {}, E('tr', [_('MHz'), _('Packets'), _('Valid'), 'RSSI', 'SNR', 'SF']
 			.map(title => E('th', { scope: 'col' }, [title])))),
-		E('tbody', channels.map(c => E('tr', [
-			E('th', { scope: 'row' }, [(c.hz / 1e6).toFixed(digits)]),
-			...[c.received, c.valid, signal(c.last_rssi), signal(c.last_snr), c.last_sf]
-				.map(value => E('td', [live ? value ?? '—' : '—']))
-		])))
+		E('tbody', channels.map(c => {
+			const label = [(c.hz / 1e6).toFixed(digits)];
+			if (serviceFrequencies.has(c.hz)) {
+				label.push(E('span', [_('%d kHz').format(c.bandwidth ?? 125)]),
+					E('span', [c.sf ? _('Service SF%d').format(c.sf) : _('Multi-SF')]));
+			}
+			return E('tr', { class: c.sf ? 'lr-service' : '' }, [
+				E('th', { scope: 'row' }, label),
+				...[c.received, c.valid, signal(c.last_rssi), signal(c.last_snr), c.last_sf]
+					.map(value => E('td', [live ? value ?? '—' : '—']))
+			]);
+		}))
 	]);
 }
 
@@ -113,7 +122,10 @@ function traffic(s, live) {
 
 function diagnostics(s) {
 	const sync = s.public ? _('Public sync word 0x34 for SF7–12. SF5–6 use private 0x12.') : _('Private sync word 0x12.');
-	const nodes = [E('p', [_('125 kHz · SF5–12 · '), sync])];
+	const modes = [_('125 kHz · SF5–12')];
+	for (const c of s.channels || [])
+		if (c.sf) modes.push(_('%d kHz · Service SF%d').format(c.bandwidth, c.sf));
+	const nodes = [E('p', [modes.join('  /  '), '. ', sync])];
 	const d = s.diagnostics;
 	if (!d) {
 		nodes.push(E('p', [_('Hardware readings are unavailable.')]));
@@ -133,7 +145,7 @@ function diagnostics(s) {
 			metric(_('Sync errors'), d.sync_errors), metric(_('Payload errors'), d.payload_errors),
 			metric(_('Good packets'), d.good)
 		]),
-		E('p', [_('These three hardware counters are 8-bit snapshots and can reset. HAL packets accumulate during this session.')])
+		E('p', [_('The three 8-bit counters cover the multi-SF modem and can reset. HAL packets include all active modems this session.')])
 	);
 	return nodes;
 }

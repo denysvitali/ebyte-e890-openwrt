@@ -144,6 +144,13 @@ chains and the sync error counter increased. The chip reported no good
 packets and the HAL returned no frames. A known uplink was unavailable, so
 this observation cannot distinguish a quiet band from a reception problem.
 
+The RC5 receiver on the same RC1 unit read back the expected channel
+offsets, radio assignments and sync peaks, including IF8 at 868.3 MHz
+with SF7 and 250 kHz bandwidth. The standalone two-minute FIFO check
+returned four sync failure records without a parser error. A preliminary
+test also returned sync failures. This confirms that the host can read
+event records from the chip. Neither test demonstrated a valid uplink.
+
 ## Optional running-system inventory
 
 Record the model suffix and revision from the label without photographing

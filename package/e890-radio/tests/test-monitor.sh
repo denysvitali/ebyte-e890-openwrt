@@ -11,7 +11,13 @@ import json
 import sys
 
 with open(sys.argv[1]) as stats:
-    empty, current, expired, wrapped = map(json.loads, stats)
+    empty, current, expired, wrapped, dr6 = map(json.loads, stats)
+assert len(dr6["channels"]) == 9
+multi, service = dr6["channels"][1], dr6["channels"][8]
+assert multi["hz"] == service["hz"] == 868300000
+assert multi["bandwidth"] == 125 and multi["valid"] == 0
+assert service["bandwidth"] == 250 and service["sf"] == 7 and service["valid"] == 1
+assert dr6["valid"] == wrapped["valid"] + 1
 assert empty["last_age"] is None and empty["last_rssi"] is None
 assert empty["diagnostics"] is None
 assert current["diagnostics"] == dict(modem=True, samples=2, a_min=98, a_max=103,
