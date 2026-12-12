@@ -107,6 +107,33 @@ The temporary key stays outside the release and is discarded afterward.
    procedure before permanent use. Verify reboot and persistent settings
    separately after installation.
 
+## RC2 verification record
+
+[GitHub Actions](https://github.com/denysvitali/ebyte-e890-openwrt/actions/runs/48981761376)
+built [e890-v0.1.0-rc2](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc2)
+from commit `53b346c`. All four downloaded assets matched GitHub's digests.
+The three payloads also matched `SHA256SUMS`.
+
+| Asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| initramfs kernel | 5,724,249 | `f019772717d493001799eeb41781d07d8ddf974857750fb671f5a63cf2f6afcb` |
+| SquashFS sysupgrade | 5,832,965 | `2c92b963c6d4e46b1679eca3d0712d75b5d734be2be31d13dc34e6ba142a2fd0` |
+| package manifest | 4,545 | `b5d26c6bcf9d8f3c5da63ef1f21bcd7c54383f025677aa72084f60e4043501dc` |
+
+Both local and published builds passed the offline checks, MIPS userspace
+test and loopback SSH key exchange. The running RC1 gateway accepted both
+sysupgrade images with `sysupgrade -T`. This checks image compatibility
+without writing flash. RC2 boot, persistence and recovery remain untested.
+The published initramfs kernel expands to 10,165,498 bytes.
+
+The device trees, radio tool, SPI service, uhttpd configuration and Ridge
+assets matched between the two builds. The complete images differed.
+Only the `luci-base` version differed in the manifests. LuCI's source
+archive fallback derives this value from file timestamps, including
+host tools generated under `modules/luci-base/src`. Both builds used the
+same pinned LuCI archive. The larger mobile menu targets on `main` landed
+after the RC2 tag.
+
 ## RC1 verification record
 
 [GitHub Actions](https://github.com/denysvitali/ebyte-e890-openwrt/actions/runs/48965271797)

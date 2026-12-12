@@ -4,8 +4,10 @@ This project aims to document the stock gateway, build a minimal OpenWrt
 firmware and Linux kernel from source, then add optional gateway features.
 The experimental E890 LG12 32 MiB profile targets OpenWrt 25.12.6.
 One E890 gateway booted RC1 and passed Wi-Fi client, DHCP and SSH tests.
-LoRa operation, persistence and recovery still need testing. Do not install it from
-the stock web interface.
+[RC2](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc2)
+adds LuCI and SPI diagnostics. It passed the RC1 upgrade validator in
+test mode. RC2 boot, LoRa operation, persistence and recovery still need
+testing. Do not install these images from the stock web interface.
 
 See the [build and test guide](BUILD.md) and
 [GitHub prereleases](https://github.com/denysvitali/ebyte-e890-openwrt/releases).
