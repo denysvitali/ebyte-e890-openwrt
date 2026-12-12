@@ -102,3 +102,27 @@ re-execute the MIPS binary. Native process startup, authentication, physical
 networking, radio operation and recovery still need hardware tests.
 The RAM image expands to 9,737,146 bytes before unpacking the initramfs.
 Confirm the bootloader can decompress this much data before a RAM test.
+
+### Independent build comparison
+
+A second build from the pinned archive on Debian with three parallel jobs
+passed the same image checks and the loopback SSH smoke test. Its package
+manifest and the device trees embedded in both images matched RC1 byte
+for byte. The complete firmware images had different hashes.
+
+- The extracted RAM filesystems and SquashFS file trees differed in three
+  files each, the generated APK public key, the installed-package database
+  and the package scripts archive. All 230 archived script bodies matched.
+  The unprivileged SquashFS extraction omitted the console device node.
+- The default compiler settings embedded the build account and hostname.
+  After rebuilding with the same labels as the GitHub runner, only the
+  20-byte GNU build ID differed in the decompressed sysupgrade kernel
+  payload, including the appended device tree.
+
+Builds from `main` after RC1 use fixed `builder` and `buildhost` labels to
+keep local account and host names out of the kernel. Use the tagged source
+for RC1 comparisons. Generate package signing keys locally and keep private
+keys outside the repository.
+
+These tests support confidence in the image contents. The board still has
+a single firmware partition, and no working rollback path has been verified.
