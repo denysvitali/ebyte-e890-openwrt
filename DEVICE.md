@@ -54,8 +54,14 @@ checks establish internal consistency only.
 The stock device tree enables two GPIO-backed SPI buses and defines
 WLAN, WAN, system, link and LoRa RX/TX LEDs. It also models LoRa and
 4G reset outputs under `gpio-leds`. Check the SPI bus numbering, reset
-polarity and timing on the actual board. The exact concentrator model,
-bootloader version and recovery procedure remain unverified.
+polarity and timing on the actual board. The exact concentrator model remains
+unverified.
+
+The bootloader partition contains a U-Boot 1.1.3 version string dated
+2020-05-23 and menu text for TFTP loading into SDRAM. Menu text alone
+cannot confirm an accessible console, RAM load limits or successful
+recovery. The partition map has one firmware slot. See the
+[hardware acceptance checks](BUILD.md#hardware-acceptance).
 
 ## Optional running-system inventory
 
