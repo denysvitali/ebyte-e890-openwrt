@@ -121,9 +121,11 @@ validate a RAM boot and recovery path before planning a stock migration.
 A subsequent bench attempt used the published RC1 sysupgrade image with
 fresh settings and the stock compatibility override. The web interface
 reported the expected size and SHA-256 and acknowledged starting the
-flash. The previous wireless management connection then dropped. This
-does not verify the write, boot or recovery. Do not treat this attempt as
-an installation procedure.
+flash. The previous wireless management connection then dropped. The
+operator subsequently confirmed that the gateway booted and displayed
+OpenWrt 25.12.6. This is one reported hardware boot. Recovery and settings
+persistence after another restart remain unverified. Do not treat this
+attempt as an installation procedure.
 
 RC1 sets up the Ethernet jack as LAN with a DHCP server. It has no LuCI
 web interface and does not join the previous wireless network. For an
@@ -133,6 +135,18 @@ computer. Check `ssh root@192.168.1.1` on the direct link. Set a new
 password with `passwd` before connecting to a shared network. Check
 `uname -r` for `6.12.112` and `cat /tmp/sysinfo/board_name` for
 `ebyte,e890`. Keep raw output private.
+
+From a computer on the isolated Ethernet link, run the following from the
+repository root to check RC1 without changing settings.
+
+```sh
+ssh -T root@192.168.1.1 'sh -s' < scripts/check-boot.sh
+```
+
+The script prints fixed labels only. A `CHECK` line means the expected
+value was absent. The overlay check confirms the mount type and flags.
+Verify persistence separately by signing in again after a clean restart.
+A device node alone cannot establish that the radio responds.
 
 ### Independent build comparison
 

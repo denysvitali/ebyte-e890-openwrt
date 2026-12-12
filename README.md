@@ -3,7 +3,8 @@
 This project aims to document the stock gateway, build a minimal OpenWrt
 firmware and Linux kernel from source, then add optional gateway features.
 The experimental E890 LG12 32 MiB profile targets OpenWrt 25.12.6.
-Hardware boot and recovery remain unverified. Do not install it from
+One E890 gateway booted RC1 and reported OpenWrt 25.12.6. Radio operation,
+persistence and recovery still need testing. Do not install it from
 the stock web interface.
 
 See the [build and test guide](BUILD.md) and
