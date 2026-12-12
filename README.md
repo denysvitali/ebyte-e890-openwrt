@@ -13,6 +13,34 @@ See the [build and test guide](BUILD.md) and
 See [DEVICE.md](DEVICE.md) for the inventory procedure and current evidence.
 Read [AGENTS.md](AGENTS.md) before contributing.
 
+## Join a Wi-Fi network on RC1
+
+From a workstation with the gateway connected directly by Ethernet,
+run this in a local checkout. Keep the cable connected throughout.
+
+```sh
+ssh -t root@192.168.1.1 "$(cat scripts/wifi-client.sh)"
+```
+
+The [interactive helper](scripts/wifi-client.sh) expects RC1 defaults.
+It prompts for a root password if one is missing, the local country code,
+a 2.4 GHz SSID, WPA2 or WPA3 Personal, a trusted SSH source and a hidden
+Wi-Fi passphrase. Use WPA2 for a mixed WPA2/WPA3 access point. Enter
+credentials only at the prompts. OpenWrt stores the Wi-Fi key on the gateway.
+
+Use the IPv4 source address the gateway will see for SSH, accounting for
+any NAT. A single address is preferable. Only use a CIDR if you trust all
+hosts in it. The upstream subnet must differ from the wired LAN.
+The helper leaves Ethernet and its SSH listener in place. It adds a DHCP
+client and a separate firewall zone with no forwarding. The Wi-Fi SSH
+listener accepts connections from the selected source through that zone.
+
+The helper prints the DHCP address on success. Test SSH from the allowed
+network before unplugging Ethernet. If the lease times out, the helper
+attempts to restore the four network configuration files. A root password
+set during setup remains in effect. Hardware association and firewall
+behavior require live verification.
+
 ## Contributor setup
 
 Inspect `mise.toml` and `.githooks/pre-commit`, then run these commands

@@ -70,6 +70,14 @@ console over USB or a way to recover an unbootable image with the button.
 See the [stock validation result](BUILD.md#stock-upgrade-validation) and
 [hardware acceptance checks](BUILD.md#hardware-acceptance).
 
+## RC1 observations
+
+On the booted gateway, the operator confirmed that Linux registered
+`phy0`, configured `radio0` for 2.4 GHz and completed MT7628 Wi-Fi
+firmware initialization. The kernel also reported the firmware partition
+from `0x50000` to `0x2000000`. Association and DHCP require a configured
+[Wi-Fi client](README.md#join-a-wi-fi-network-on-rc1).
+
 ## Optional running-system inventory
 
 Record the model suffix and revision from the label without photographing
