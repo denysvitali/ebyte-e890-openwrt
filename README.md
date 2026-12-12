@@ -10,8 +10,11 @@ test mode. [RC3](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/
 adds a mobile dashboard and a LoRa receiver with optional
 Semtech UDP uplinks. [RC4](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc4)
 adds experimental scheduled EU868 downlinks, disabled by default.
-A running RC1 unit with the new components passed radio initialization.
-Firmware boot, RF reception from a known node, persistence
+[RC5](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc5)
+adds receiver diagnostics and EU868 SF7/250 kHz reception. A running RC1
+unit with the new components passed radio initialization and read the
+concentrator event buffer. No known uplink has been verified.
+RC5 boot, persistent settings
 and recovery require separate tests. Do not install these images from the
 stock web interface.
 

@@ -230,6 +230,31 @@ The temporary key stays outside the release and is discarded afterward.
    procedure before permanent use. Verify reboot and persistent settings
    separately after installation.
 
+## RC5 verification record
+
+[GitHub Actions](https://github.com/denysvitali/ebyte-e890-openwrt/actions/runs/49006977099)
+built [e890-v0.1.0-rc5](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc5) from
+`b89b6e4`. All four downloads matched GitHub's SHA-256 digests. Both
+images and the manifest matched `SHA256SUMS`.
+
+| Asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| initramfs kernel | 5,747,556 | `ef93d80c4822c45b141f40db96c2fd82a94be46e19a277db926a48f3ab27af9e` |
+| SquashFS sysupgrade | 5,832,965 | `3f245e91305bce43e783355cf153fd4c7ee78bc949dea7962777161588cfc70a` |
+| package manifest | 4,568 | `c78286f2be2294f9c1700b8980fa81cd1e1e029640da274fe01a1152429f5d2c` |
+
+The local and published images passed MIPS userspace, receive plan,
+loopback SSH and `sysupgrade -T` checks. The published initramfs kernel
+expands to 10,188,723 bytes. Device trees, radio binaries, service scripts,
+radio defaults, rpcd code, Ridge script and LoRa UI files matched across
+builds. Only the generated `luci-base` version differed in the manifests.
+
+The running RC1 unit received the radio and LoRa UI updates. The live
+phone and desktop views showed separate 125 and 250 kHz rows at 868.3 MHz.
+The [FIFO checks](DEVICE.md#lora-pad-selection-and-live-tests) produced
+sync failures only. Reception from a known node remains unverified.
+No transmission, physical RC5 boot, persistence or recovery test was performed.
+
 ## RC4 verification record
 
 [GitHub Actions](https://github.com/denysvitali/ebyte-e890-openwrt/actions/runs/49000018817)

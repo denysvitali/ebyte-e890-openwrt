@@ -151,6 +151,13 @@ returned four sync failure records without a parser error. A preliminary
 test also returned sync failures. This confirms that the host can read
 event records from the chip. Neither test demonstrated a valid uplink.
 
+A temporary receive-only test sampled the raw channel RSSI registers
+across the eight EU868 multi-SF channels. Moving the radio centers by
+200 kHz in either direction while compensating the IF offsets changed
+the pattern of readings at the same nominal channel frequencies. Those
+values alone cannot establish channel occupancy. No packet was decoded
+during the comparison. The receiver returned to its original plan.
+
 ## Optional running-system inventory
 
 Record the model suffix and revision from the label without photographing
