@@ -23,6 +23,8 @@ known_hosts*
 *.ubi
 *.tar.gz
 *.squashfs
+*.sqfs
+*.dtb
 
 # Local build trees and artifacts
 /openwrt/

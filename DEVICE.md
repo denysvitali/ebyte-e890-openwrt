@@ -2,15 +2,62 @@
 
 ## Identification
 
-The project device is identified as an Ebyte E890. Its full model suffix,
-board revision and installed firmware have yet to be verified on hardware.
+The stock LuCI overview reports **E890-868/915LG12-V1.1** on a MediaTek
+MT7628AN. The shared firmware label does not identify the fitted radio band
+or PCB revision. Check the enclosure and board markings before selecting
+a regional configuration.
 
 Ebyte describes the [E890 family](https://www.cdebyte.com/news/1323) as
 eight-channel LoRaWAN gateways. The [manufacturer's manual index](https://www.cdebyte.com/Resources-Download)
 lists E890-470LG12, E890-868LG12 and E890-915LG12 separately. Match the
 label to the correct manual before using its specifications.
 
-## First inspection
+## Stock firmware observations
+
+The following details come from LuCI and an offline inspection of the
+`firmware` MTD partition exported through System → Backup / Flash Firmware
+→ Save mtdblock. The configuration backup is a separate archive. Keep both
+types of export private, as the firmware partition can include writable data.
+
+| Item | Evidence |
+| --- | --- |
+| Board profile | Kernel device tree lists `unielec,u7628-01-128m-16m` and `unielec,u7628-01` |
+| Processor | LuCI reports MediaTek MT7628AN ver:1 eco:2 |
+| Memory | Device tree declares 128 MiB of RAM |
+| Build | OpenWrt SNAPSHOT, `ramips/mt76x8`, `mipsel_24kc`, empty upstream revision field |
+| Kernel | Linux 4.14.91, MIPS legacy uImage, LZMA compression, timestamp 2021-11-03 UTC |
+| Root filesystem | SquashFS 4.0, XZ compression, 256 KiB blocks, 8,444,380 bytes used |
+| Software | 291 package records in the base image, including `lorawan` 1.0-1, `kmod-mt7603` and Mosquitto |
+| Gateway | Stock packet forwarder configuration selects SPI on `/dev/spidev2.0` for an SX130x concentrator |
+
+### Flash layout
+
+**The board profile name says 16 MiB, but the stock device tree maps
+32 MiB of SPI NOR.** LuCI reports matching partition sizes. Verify the
+physical chip and bootloader limits before choosing an image profile.
+
+| MTD | Partition | Flash offset | Size in bytes |
+| --- | --- | ---: | ---: |
+| 0 | bootloader | `0x0000000` | 196,608 |
+| 1 | config | `0x0030000` | 65,536 |
+| 2 | factory | `0x0040000` | 65,536 |
+| 3 | firmware | `0x0050000` | 33,226,752 |
+
+The first three partitions are marked read-only in the device tree.
+MTD 4 (kernel, 1,693,506 bytes) and MTD 5 (rootfs, 31,533,246 bytes)
+subdivide MTD 3. The SquashFS starts at byte 1,693,506 relative to the
+firmware export. Both uImage header and payload CRCs verified. These
+checks establish internal consistency only.
+
+### Board support to verify
+
+The stock device tree enables two GPIO-backed SPI buses and defines
+WLAN, WAN, system, link and LoRa RX/TX LEDs. It also models LoRa and
+4G reset outputs under `gpio-leds`. Check the SPI bus numbering, reset
+polarity and timing on the actual board. The exact concentrator model,
+bootloader version and recovery procedure remain unverified.
+
+## Optional running-system inventory
 
 Record the model suffix and revision from the label without photographing
 or copying unique identifiers into this repository. From a machine with
@@ -29,18 +76,8 @@ following from the repository root. Enter credentials at the SSH prompt.
 
 The [inventory script](scripts/inventory.sh) reads selected system files
 without installing software or changing settings. Keep the report private.
-Review it locally and transfer only verified, non-identifying facts into
-the table. Missing fields mean the script could not establish a value.
-
-| Item | Device observation | How to verify |
-| --- | --- | --- |
-| Model and revision | Unknown | Compare label, board name and device tree |
-| Host SoC and memory | Unknown | Check CPU model and usable RAM against board specifications |
-| Firmware and kernel | Unknown | Compare release fields and running kernel version |
-| Flash layout | Unknown | Check MTD names, sizes, erase sizes and offsets against the board description |
-| Bootloader and recovery | Unknown | Verify board-specific documentation and boot messages privately |
-| Gateway peripherals | Unknown | Identify the concentrator, bus, reset lines and network interfaces |
-| Stock software | Unknown | Compare installed package versions and enabled startup entries |
+Review it locally and add only verified, non-identifying findings here.
+Missing fields mean the script could not establish a value.
 
 ## From inventory to a source build
 
