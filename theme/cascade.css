@@ -117,3 +117,23 @@ header .nav .active > a, header .nav .dropdown-menu li a:hover {
 	text-shadow: none;
 }
 #modal_overlay > .modal.login > button.important:hover { filter: brightness(1.1); }
+
+@media (max-width: 600px) {
+	header { flex-wrap: wrap; margin-bottom: 14px; }
+	header #topmenu {
+		display: flex;
+		flex: 1 0 100%;
+		flex-wrap: wrap;
+		justify-content: space-evenly;
+		margin: 0;
+	}
+	header #topmenu > li > a { padding: 12px 6px; line-height: 20px; }
+	header #topmenu .dropdown-menu {
+		top: 100%;
+		max-height: 65vh;
+		overflow-y: auto;
+	}
+	header #topmenu .dropdown-menu li a { padding: 13px 12px; }
+	header #topmenu .dropdown:nth-child(n+3):hover > ul { left: auto; right: 0; }
+	header #indicators { flex: 0 1 auto; flex-direction: row; margin-block: 0; }
+}
