@@ -1,0 +1,14 @@
+[tools]
+gitleaks = "8.30.1"
+
+[tasks.setup]
+description = "Use the repository's Git hooks in this clone"
+run = "git config --local core.hooksPath .githooks"
+
+[tasks.scan-staged]
+description = "Check staged changes for secrets"
+run = "gitleaks git --pre-commit --staged --redact --no-banner"
+
+[tasks.scan-history]
+description = "Check all local Git history for secrets"
+run = "gitleaks git --log-opts=--all --redact --no-banner"

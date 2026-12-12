@@ -1,0 +1,30 @@
+# Local settings and credentials
+.env
+.env.*
+.mise.local.toml
+mise.local.toml
+*.pem
+*.key
+*.p12
+id_rsa*
+id_ed25519*
+known_hosts*
+
+# Keep raw inventory and device data out of Git
+/private/
+/captures/
+/backups/
+*.pcap
+*.pcapng
+*.log
+*.dump
+*.bin
+*.img
+*.ubi
+*.tar.gz
+*.squashfs
+
+# Local build trees and artifacts
+/openwrt/
+/build/
+/artifacts/
