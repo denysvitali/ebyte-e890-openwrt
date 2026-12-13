@@ -37,3 +37,22 @@ assert current["channels"][1]["last_snr"] is None
 assert sum(ch["received"] for ch in current["channels"]) == current["received"]
 print("Regional plans, stats JSON and synthetic receive counters passed")
 PY
+cc -std=c99 -Wall -Wextra -Werror -Isrc -DHISTORY_PATH="\"$tmp/history.json\"" \
+    tests/history.c src/history.c src/monitor.c -o "$tmp/history"
+"$tmp/history" > "$tmp/results"
+python3 - "$tmp/results" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1]) as f:
+    status, rows = map(json.loads, f)
+assert "hex" not in json.dumps(status) and not status["recording"]
+assert [r["id"] for r in rows] == list(range(130, 2, -1))
+for row in rows:
+    assert row["time"] == 1700000000 + row["id"]
+    assert row["hex"] == ("" if row["id"] == 3 else bytes(range(255)).hex().upper())
+    assert row["crc"] == row["id"] % 3 - 1
+    assert row["rssi"] == -92.5 and row["snr"] is None and row["sf"] == 7
+    assert row["hz"] == 868300000 and row["bandwidth"] == 250
+print("Private history, wraparound, CRC, timestamps, frame sizes and clearing passed")
+PY

@@ -2,6 +2,6 @@
 	"luci-app-e890": {
 		"description": "Manage the E890 LoRa receiver and uplink settings",
 		"read": { "ubus": { "e890.lora": [ "status", "plan" ] } },
-		"write": { "ubus": { "e890.lora": [ "probe", "start", "stop", "forward" ] } }
+		"write": { "ubus": { "e890.lora": [ "probe", "start", "stop", "forward", "history" ] } }
 	}
 }

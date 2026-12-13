@@ -11,6 +11,7 @@
 #include <time.h>
 #include <unistd.h>
 #include "rxconfig.h"
+#include "history.h"
 #include "uplink.h"
 #include "downlink.h"
 #include "loragw_reg.h"
@@ -184,6 +185,8 @@ static const char *receive_loop(struct monitor *m, uint32_t counter)
 {
     struct lgw_pkt_rx_s packets[16];
     m->started = seconds();
+    const char *history = getenv("E890_HISTORY");
+    m->recording = history && !strcmp(history, "1");
     unsigned last = m->started;
     uplink_init();
     if (publish(m, "running", ""))
@@ -205,7 +208,10 @@ static const char *receive_loop(struct monitor *m, uint32_t counter)
             case STAT_NO_CRC: crc = 0; break;
             default: continue;
             }
+            uint64_t previous = m->total.received;
             add_sample(m, now, pkt->if_chain, crc, pkt->datarate, pkt->rssis, pkt->snr);
+            if (m->recording && m->total.received != previous)
+                history_add(m, pkt->if_chain, crc, time(NULL), pkt->payload, pkt->size);
             uplink_receive(pkt);
         }
         if (!downlink_poll())
@@ -218,6 +224,8 @@ static const char *receive_loop(struct monitor *m, uint32_t counter)
                 return "clock";
             counter = next;
             sample_modem(&m->diag, m->plan.count);
+            if (m->recording)
+                m->history_error = !history_publish();
             if (publish(m, "running", ""))
                 return "status";
             last = now;
@@ -344,6 +352,7 @@ int main(int argc, char **argv)
         signal(SIGINT, stop_receiver);
     }
     if (run && (!error || !strcmp(error, "spi"))) {
+        history_clear();
         unlink(FORWARD);
         if (!valid)
             error = "config";
@@ -365,6 +374,8 @@ int main(int argc, char **argv)
     if (!error && !stopping && (init || fifo || run))
         error = start_rx(&m, run, fifo);
     if (run && (!error || strcmp(error, "busy"))) {
+        history_clear();
+        m.recording = false;
         unlink(FORWARD);
         if (stopping)
             error = NULL;

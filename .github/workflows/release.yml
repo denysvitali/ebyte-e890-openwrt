@@ -20,6 +20,8 @@ jobs:
             file wget curl device-tree-compiler squashfs-tools libelf-dev swig time qemu-user
       - name: Test regional channel plans and receiver statistics
         run: sh package/e890-radio/tests/test-monitor.sh
+      - name: Test message decoding with synthetic frames
+        run: node package/luci-app-e890/tests/messages.mjs
       - name: Compile from source and verify images
         run: scripts/build.sh "$RUNNER_TEMP/e890"
       - name: Test MIPS userspace and loopback forwarding with a simulated radio

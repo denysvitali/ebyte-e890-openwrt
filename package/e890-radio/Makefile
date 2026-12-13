@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=e890-radio
 PKG_VERSION:=2.1.0
-PKG_RELEASE:=5
+PKG_RELEASE:=6
 PKG_SOURCE:=sx1302_hal-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/Lora-net/sx1302_hal/tar.gz/refs/tags
 PKG_SOURCE_URL_FILE:=V$(PKG_VERSION)
@@ -31,7 +31,7 @@ define Build/Compile
 	$(MAKE) -C $(PKG_BUILD_DIR)/libloragw $(HAL_FLAGS) libloragw.a
 	$(TARGET_CC) $(TARGET_CFLAGS) $(TARGET_LDFLAGS) \
 		-I$(PKG_BUILD_DIR)/libloragw/inc -I$(PKG_BUILD_DIR)/libtools/inc \
-		$(CURDIR)/src/e890-radio.c $(CURDIR)/src/monitor.c $(CURDIR)/src/uplink.c \
+		$(CURDIR)/src/e890-radio.c $(CURDIR)/src/monitor.c $(CURDIR)/src/history.c $(CURDIR)/src/uplink.c \
 		$(CURDIR)/src/rxconfig.c $(CURDIR)/src/downlink.c $(CURDIR)/src/txparse.c \
 		$(PKG_BUILD_DIR)/libloragw/libloragw.a \
 		$(PKG_BUILD_DIR)/libtools/libtinymt32.a -luci -lubox -ljson-c -pthread -lm -o $(PKG_BUILD_DIR)/e890-radio

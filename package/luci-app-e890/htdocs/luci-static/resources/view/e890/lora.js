@@ -10,7 +10,8 @@ function endpoint(method, params) {
 const settings = ['region', 'subband', 'public'];
 const status = endpoint('status');
 const preview = endpoint('plan', settings);
-const start = endpoint('start', settings);
+const start = endpoint('start', [...settings, 'history']);
+const getHistory = endpoint('history', ['before']);
 const stop = endpoint('stop');
 const probe = endpoint('probe');
 const forward = endpoint('forward', ['enabled', 'host', 'port', 'eui', 'crc', 'interval', 'downlink', 'down_port']);
@@ -148,6 +149,127 @@ function diagnostics(s) {
 		E('p', [_('The three 8-bit counters cover the multi-SF modem and can reset. HAL packets include all active modems this session.')])
 	);
 	return nodes;
+}
+
+// A matching layout is only a hint. No LoRaWAN MIC or keys are available here.
+function frameInfo(bytes) {
+	if (!bytes.length || (bytes[0] & 31)) return null;
+	const type = bytes[0] >> 5;
+	if (type === 0 && bytes.length === 23) return { name: _('Join request') };
+	if (type === 1 && [17, 33].includes(bytes.length)) return { name: _('Join accept') };
+	if (type < 2 || type > 5 || bytes.length < 12) return null;
+	const end = bytes.length - 4, port = 8 + (bytes[5] & 15);
+	if (port > end || port + 1 === end) return null;
+	return {
+		name: [_('Unconfirmed uplink'), _('Unconfirmed downlink'), _('Confirmed uplink'), _('Confirmed downlink')][type - 2],
+		counter: bytes[6] | (bytes[7] << 8),
+		port: port < end ? bytes[port] : null,
+		length: Math.max(0, end - port - 1)
+	};
+}
+
+function decodeFrame(hex) {
+	const bytes = Uint8Array.from(hex.match(/../g) || [], pair => parseInt(pair, 16));
+	let text = null;
+	try {
+		text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+			.replace(/[\x00-\x1f\x7f-\x9f\u202a-\u202e\u2066-\u2069]/g, ch =>
+				'\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
+	} catch (_) { /* Binary frames can contain invalid UTF-8. */ }
+	return { text, base64: btoa(String.fromCharCode(...bytes)), info: frameInfo(bytes) };
+}
+
+function messageRow(row) {
+	const { text, base64, info } = decodeFrame(row.hex);
+	const date = new Date(row.time * 1000);
+	const crc = row.crc === 1 ? _('CRC OK') : row.crc === -1 ? _('CRC error') : _('No CRC');
+	const hex = (row.hex.match(/../g) || []).join(' ');
+	const preview = E('span', { class: 'lr-preview', dir: 'auto' });
+	// Never let the LuCI HTML builder interpret radio data as markup.
+	preview.textContent = (info ? _('Possible LoRaWAN · %s').format(info.name) : text || hex || _('Empty frame'));
+	const summary = E('summary', [
+		E('span', { class: 'lr-time' }, [
+			E('strong', [date.toLocaleTimeString()]), ' · ', date.toLocaleDateString(),
+			E('span', { class: 'lr-crc', 'data-crc': row.crc }, [crc])
+		]),
+		preview,
+		E('small', [((row.hz / 1e6).toFixed(4).replace(/0$/, '')) + ' MHz · ' +
+			row.bandwidth + ' kHz · SF' + row.sf + ' · ' + _('%d bytes').format(row.hex.length / 2)])
+	]);
+	const details = [E('p', ['#' + row.id + ' · RSSI ' + signal(row.rssi) + ' dBm · SNR ' + signal(row.snr) + ' dB'])];
+	if (info) {
+		const fields = [info.name];
+		if (info.counter != null) fields.push(_('FCnt (low 16 bits) %d').format(info.counter));
+		if (info.port != null) fields.push('FPort ' + info.port, _('%d encrypted bytes').format(info.length));
+		details.push(E('p', [fields.join(' · '), '. ', _('Header match only. MIC unverified.')]));
+	}
+	for (const [label, value] of [[_('Raw hex'), hex], ['UTF-8', text], ['Base64', base64]]) {
+		const data = E('code', { dir: 'auto' });
+		data.textContent = value === null ? _('Invalid UTF-8 sequence') : value || _('Empty frame');
+		details.push(E('div', [E('strong', [label]), data]));
+	}
+	return E('details', { class: 'lr-frame' }, [summary, E('div', { class: 'lr-payload' }, details)]);
+}
+
+function messages() {
+	const list = E('div');
+	const hint = E('p', { role: 'status' });
+	const newer = button(_('Newer'), () => { pages.pop(); refresh(); });
+	const older = button(_('Older'), () => { pages.push(last); refresh(); });
+	const nav = E('div', { class: 'lr-actions' }, [newer, older]);
+	const node = panel(_('Message history'), [
+		E('p', [_('Latest 128 frames in RAM. Stopping the receiver clears them. Times use your browser’s time zone.')]),
+		hint, list, nav,
+		E('p', [_('Tap a frame to inspect all bytes. UTF-8 escapes control characters. LoRaWAN application data stays encrypted.')])
+	]);
+	let pages = [], last, counter, previousUptime, current, token = 0;
+	function reset(message) {
+		++token;
+		pages = [];
+		counter = null;
+		list.replaceChildren();
+		nav.hidden = true;
+		hint.textContent = message;
+	}
+	async function refresh() {
+		const id = ++token;
+		counter = current.received;
+		newer.disabled = older.disabled = true;
+		hint.textContent = _('Loading messages…');
+		const result = await getHistory(pages[pages.length - 1] || 0).catch(() => null);
+		if (id !== token) return;
+		if (!result?.frames) {
+			reset(_('History unavailable. Retrying…'));
+			return;
+		}
+		const rows = result.frames;
+		if (!rows.length && pages.length) {
+			pages = [];
+			return refresh();
+		}
+		const expanded = new Set(Array.from(list.querySelectorAll('details[open]'), item => item.dataset.id));
+		list.replaceChildren(...rows.map(row => {
+			const item = messageRow(row);
+			item.dataset.id = row.id;
+			item.open = expanded.has(String(row.id));
+			return item;
+		}));
+		last = rows[rows.length - 1]?.id;
+		nav.hidden = !pages.length && !result.more;
+		newer.disabled = !pages.length;
+		older.disabled = !result.more;
+		hint.textContent = rows.length ? _('%d stored · Newest first').format(result.total) : _('Waiting for the first frame…');
+	}
+	return { node, update(s) {
+		current = s;
+		if (node.hidden || !s) return reset('');
+		if (!s.recording || s.state !== 'running')
+			return reset(_('Stop the receiver, select “Keep message history” under Receiver, then start listening.'));
+		if (s.history_error) return reset(_('Could not save history in RAM. Reception continues.'));
+		if (s.uptime < previousUptime || s.received < counter) reset('');
+		previousUptime = s.uptime;
+		if (!pages.length && counter !== s.received) refresh();
+	} };
 }
 
 function validHost(name) {
@@ -311,9 +433,13 @@ return view.extend({
 		]);
 		const active = E('span', { class: 'lr-region' });
 		const check = button(_('Check radio'), () => run(probe));
+		const record = E('input', { type: 'checkbox' });
+		const historyView = messages();
+		let historyDraft = false;
+		record.addEventListener('change', () => { historyDraft = true; });
 		const enable = button(_('Start receiver'), () => {
 			if (latest?.forward?.downlink && !window.confirm(_('Start with EU868 radio transmissions enabled for the configured network server?'))) return;
-			return run(start, ...selection());
+			return run(start, ...selection(), record.checked);
 		}, 'lr-primary');
 		const disable = button(_('Stop receiver'), () => run(stop), 'lr-stop');
 		const server = serverForm((...params) => run(forward, ...params), readonly);
@@ -348,7 +474,10 @@ return view.extend({
 			const listening = running || s?.state === 'starting';
 			const locked = readonly || !s || !!busy;
 			latest = s;
-			if (listening) draft = false;
+			if (listening) draft = historyDraft = false;
+			record.disabled = locked || listening;
+			if (s && !historyDraft) record.checked = !!s.history_enabled;
+			historyView.update(s);
 			if (!draft && s) {
 				region.value = s.region;
 				subband.value = s.subband || 1;
@@ -435,6 +564,8 @@ return view.extend({
 					field(_('Sync word'), network),
 					E('p', [readonly ? _('Read-only access') :
 						_('Choose the band fitted to this gateway. Starting saves the plan and enables startup after reboot. Stopping disables it.')]),
+					E('label', { class: 'lr-check' }, [record, _('Keep message history')]),
+					E('p', [_('Stores the latest 128 frames in RAM until the receiver stops. Only enable this for traffic you may inspect.')]),
 					outbound, E('div', { class: 'lr-actions' }, [enable, disable])
 				])
 			]),
@@ -445,10 +576,12 @@ return view.extend({
 			])
 		]);
 		const uplink = E('div', { class: 'lr-grid' }, server.nodes);
-		const tabs = [_('Receiver'), _('Network server')].map((name, i) =>
+		const tabs = [_('Receiver'), ...(readonly ? [] : [_('Messages')]), _('Network server')].map((name, i) =>
 			button(name, () => {
 				receiver.hidden = i !== 0;
-				uplink.hidden = i !== 1;
+				uplink.hidden = i !== tabs.length - 1;
+				historyView.node.hidden = readonly || i !== 1;
+				historyView.update(latest);
 				tabs.forEach((tab, n) => tab.setAttribute('aria-pressed', String(i === n)));
 			}));
 		tabs[0].click();
@@ -463,7 +596,7 @@ return view.extend({
 		return E('div', { id: 'e890-lora' }, [
 			E('link', { rel: 'stylesheet', href: L.resource('view/e890/lora.css') }),
 			E('div', { class: 'lr-title' }, [E('h2', [_('LoRa gateway')]), badge]),
-			E('div', { class: 'lr-tabs' }, tabs), feedback, receiver, uplink
+			E('div', { class: 'lr-tabs' }, tabs), feedback, receiver, historyView.node, uplink
 		]);
 	},
 

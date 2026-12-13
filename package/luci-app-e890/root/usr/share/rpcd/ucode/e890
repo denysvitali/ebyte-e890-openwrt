@@ -50,6 +50,7 @@ function status() {
 	s.spi1 = access('/dev/spidev1.0');
 	s.spi2 = access('/dev/spidev2.0');
 	s.enabled = enabled;
+	s.history_enabled = c.get(radio, 'main', 'history') == '1';
 	let f = c.get_all(server, 'main') || {};
 	let counters = readfile('/var/run/e890-forward.json');
 	let n = counters && s.state == 'running' ? json(counters) : {};
@@ -63,6 +64,23 @@ function status() {
 		rejected: n.rejected || 0, down_sent: n.down_sent || 0, last_result: n.last_result || ''
 	};
 	return s;
+}
+
+// Payloads require management permission and never travel with status polls.
+function history(before) {
+	let c = cursor();
+	let path = '/var/run/e890-history.json';
+	if (c.get(radio, 'main', 'enabled') != '1' || c.get(radio, 'main', 'history') != '1')
+		return { frames: [], total: 0 };
+	let s = command('status');
+	if (s.state != 'running' || !s.recording || !s.received)
+		return { frames: [], total: 0 };
+	let data = readfile(path);
+	if (!data || s.history_error) exit(UBUS_STATUS_UNKNOWN_ERROR);
+	let rows = json(data);
+	let i = 0;
+	while (before && i < length(rows) && rows[i].id >= before) i++;
+	return { frames: slice(rows, i, i + 12), total: length(rows), more: i + 12 < length(rows) };
 }
 
 function save(config, values) {
@@ -134,18 +152,20 @@ function forward(a) {
 
 return { 'e890.lora': {
 	status: { call: () => status() },
+	history: { args: { before: 0 }, call: req => history(req.args.before) },
 	plan: { args: selection, call: req => plan(req.args) },
 	probe: { call: function() {
 		let s = status();
 		s.probe = command('probe-json');
 		return s;
 	} },
-	start: { args: selection, call: function(req) {
+	start: { args: { ...selection, history: false }, call: function(req) {
 		let p = plan(req.args);
 		let f = cursor().get_all(server, 'main') || {};
 		if (p.error || (f.downlink == '1' && (f.enabled != '1' || p.region != 'EU868' || !tx_ready())))
 			exit(UBUS_STATUS_INVALID_ARGUMENT);
-		save(radio, { enabled: 1, region: p.region, subband: p.subband, public: p.public ? 1 : 0 });
+		save(radio, { enabled: 1, region: p.region, subband: p.subband,
+			public: p.public ? 1 : 0, history: req.args.history ? 1 : 0 });
 		service('restart');
 		return status();
 	} },

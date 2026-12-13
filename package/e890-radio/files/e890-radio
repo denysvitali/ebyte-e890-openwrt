@@ -5,17 +5,19 @@ STOP=10
 USE_PROCD=1
 
 start_service() {
-    local enabled region subband public
+    local enabled history region subband public
     config_load e890_lora
     config_get_bool enabled main enabled 0
     if [ "$enabled" != 1 ]; then
-        rm -f /var/run/e890-radio.json /var/run/e890-forward.json
+        rm -f /var/run/e890-radio.json /var/run/e890-forward.json /var/run/e890-history.json
         return 0
     fi
     config_get region main region
     config_get subband main subband 1
     config_get public main public 1
     procd_open_instance
+    config_get_bool history main history 0
+    procd_set_param env E890_HISTORY="$history"
     procd_set_param command /usr/sbin/e890-radio receive "$region" "$subband" "$public"
     # No respawn loop. Each attempt would pulse the hardware reset line.
     procd_set_param term_timeout 10

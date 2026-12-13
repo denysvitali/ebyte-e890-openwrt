@@ -95,6 +95,8 @@ def verify(tree, release, tmp):
         source = (defaults / "e890-radio/files/e890_lora" if name == "e890_lora" else
                   defaults / "luci-app-e890/root/etc/config/e890_forward")
         check(installed == source.read_text().strip() and "option enabled '0'" in installed, name)
+        if name == "e890_lora":
+            check("option history '0'" in installed, "message history must default to off")
         if name == "e890_forward":
             check("option downlink '0'" in installed, "downlinks must default to off")
     check("squashfs-root/etc/config/e890_tx" not in output("unsquashfs", "-ls", fs).splitlines(),

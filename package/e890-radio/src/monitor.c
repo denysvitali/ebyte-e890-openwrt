@@ -129,6 +129,8 @@ void write_stats(FILE *out, const struct monitor *m, unsigned now, const char *s
             m->revision, m->model ? m->model : "", m->started ? now - m->started : 0);
     if (m->total.received) fprintf(out, "%u", now - m->last); else fputs("null", out);
     write_counts(out, &m->total);
+    fprintf(out, ",\"recording\":%s,\"history_error\":%s",
+            m->recording ? "true" : "false", m->history_error ? "true" : "false");
     const struct diagnostics *d = &m->diag;
     fputs(",\"diagnostics\":", out);
     if (d->available)

@@ -43,9 +43,9 @@ device section to expand the underlying LuCI status tables.
    Enable forwarding, save, then stop and start the receiver. Stop the receiver
    first to end active forwarding immediately.
 
-The receiver and forwarding both default to off in the images. Without
-forwarding, only aggregate statistics and recent radio measurements are
-retained in RAM. Enabled forwarding sends packet data and metadata over
+The receiver, message history and forwarding default to off. With history
+off, the receiver keeps aggregate statistics and recent radio measurements
+in RAM. Enabled forwarding sends packet data and metadata over
 unencrypted Semtech UDP. Use a trusted path. No network server is preset.
 
 RC3 supports uplinks only. In RC4, **Network server** also shows downlink
@@ -54,6 +54,28 @@ locked without a local power profile. No calibration or server is supplied.
 The downlink path has only been tested with a simulated radio. See
 [radio coverage and tests](BUILD.md#radio-support) and
 [downlink limits](BUILD.md#experimental-eu868-downlinks).
+
+### Message history
+
+Builds after RC5 include **LoRa → Messages**. On **Receiver**, stop
+listening, select **Keep message history**, then start the receiver.
+The choice persists across boots. Frames stay in RAM and are cleared on
+normal stop, restart or reboot. Enabling history cannot recover earlier
+packets. Use this only for traffic you have permission to inspect.
+
+Open **Messages** with management access. The newest page refreshes as
+packets arrive. Use **Older** and **Newer** to browse the latest 128
+frames. Tap a row to see raw hex, Base64, UTF-8, radio measurements and
+the CRC result. Times use the gateway clock and the browser's time zone.
+Invalid text is flagged and control characters are escaped. A failed CRC
+means the bytes may be corrupt.
+
+For frames that resemble [LoRaWAN](https://lora-alliance.org/wp-content/uploads/2020/11/lorawan1.0.3.pdf),
+the viewer suggests a message type and, when present, the low 16 bits of
+the frame counter, port and encrypted payload length. These are guesses
+based on the frame layout. The viewer does not verify the message integrity
+code or decrypt the payload. Use your application server and device codec
+to interpret encrypted sensor readings. No keys are required by the viewer.
 
 ### Checking reception
 

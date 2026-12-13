@@ -36,6 +36,7 @@ struct monitor {
     const char *model;
     int revision;
     unsigned started, last;
+    bool recording, history_error;
     struct counts total, channel[CHANNELS];
     struct diagnostics diag;
     uint64_t by_sf[8];

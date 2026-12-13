@@ -82,6 +82,15 @@ does not prove delivery. Test a known node by comparing the channel, CRC
 and packet count with the server and checking the acknowledgment counter.
 Keep real gateway EUIs, packets and server settings private.
 
+After RC5, optional [message history](README.md#message-history) stores 128
+frames in a fixed ring. The worker updates a root-only RAM snapshot at most
+once per two-second status interval when new frames arrive. A write failure
+sets a status flag and leaves reception running. The history RPC requires
+write permission for the LoRa app and returns at most 12 frames per request.
+Regular status polls never include payloads. An unclean exit may leave the
+snapshot in RAM until the next start or reboot. The RPC checks for a running
+receiver before returning frames.
+
 Run the host tests and, after building, the MIPS tests with QEMU. The
 tests use loopback, synthetic payloads and a simulated radio. They check
 CRC filters, status reports, acknowledgments, malformed requests, timing
@@ -92,6 +101,7 @@ passes synthetic FIFO records through `lgw_receive()` on both RF chains.
 
 ```sh
 sh package/e890-radio/tests/test-monitor.sh
+node package/luci-app-e890/tests/messages.mjs
 for test in package/e890-radio/tests/test-*.py; do
     python3 -B "$test" "$work/openwrt-25.12.6"
 done
