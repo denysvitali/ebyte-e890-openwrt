@@ -107,17 +107,24 @@ Ridge follows the browser's light or dark preference. To switch back, use
 Ridge uses local artwork and the installed Bootstrap templates.
 
 The default web listeners are limited to LAN and loopback. To enable
-HTTPS over Wi-Fi after completing the client setup below, reserve the
-current DHCP address upstream and run this from the wired workstation.
+HTTPS over Wi-Fi after completing the client setup below, run this
+from the wired workstation.
 
 ```sh
 ssh -T root@192.168.1.1 'sh -s' < scripts/wifi-https.sh
 ```
 
 The helper adds a listener on the current lease and copies the SSH source
-restriction into a separate IPv4 rule for TCP 443. It restarts uhttpd when
-the wireless uplink comes up. If the lease or trusted source changes, update
-the listener and firewall rule on the wired LAN. Plain HTTP stays off Wi-Fi.
+restriction into a separate IPv4 rule for TCP 443. A hotplug script tracks
+the listener it added. On uplink startup or a DHCP address change, it moves
+that listener to the new address and restarts uhttpd. Plain HTTP stays off
+Wi-Fi. A DHCP reservation is handy for keeping the same bookmark.
+
+If SSH works but HTTPS fails after a lease change, compare the address
+from `ifstatus wwan` with `uci get uhttpd.main.listen_https`. Older helpers
+kept the original address. The new hook skips pending uhttpd edits and
+leaves manually configured listeners alone. If your trusted management
+source changes, review both firewall rules over Ethernet.
 
 ## Join a Wi-Fi network
 

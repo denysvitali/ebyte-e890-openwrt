@@ -2,6 +2,20 @@
 #include "rxconfig.h"
 #include "loragw_hal.h"
 #include "loragw_reg.h"
+#include "loragw_sx1302.h"
+
+const char *radio_model(int revision, unsigned id, bool initialized)
+{
+    if (revision != 0x10 && revision != 0x12)
+        return NULL;
+    if (id == CHIP_MODEL_ID_SX1303) return "SX1303";
+    if (id == CHIP_MODEL_ID_SX1302) return "SX1302";
+    if (id == 0) return "SX130x (0x00)";
+    /* Observed on this revision before the HAL selects the radio clock. */
+    if (!initialized && revision == 0x10 && (id == 0x13 || id == 0x22))
+        return "SX130x (pre-init)";
+    return NULL;
+}
 
 int configure_radio(const struct channel_plan *p, bool allow_tx)
 {

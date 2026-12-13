@@ -2,7 +2,7 @@ include $(TOPDIR)/rules.mk
 
 PKG_NAME:=e890-radio
 PKG_VERSION:=2.1.0
-PKG_RELEASE:=6
+PKG_RELEASE:=7
 PKG_SOURCE:=sx1302_hal-$(PKG_VERSION).tar.gz
 PKG_SOURCE_URL:=https://codeload.github.com/Lora-net/sx1302_hal/tar.gz/refs/tags
 PKG_SOURCE_URL_FILE:=V$(PKG_VERSION)

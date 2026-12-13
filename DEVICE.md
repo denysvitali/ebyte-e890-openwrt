@@ -78,8 +78,8 @@ firmware initialization. The kernel also reported the firmware partition
 from `0x50000` to `0x2000000`. A [Wi-Fi client](README.md#join-a-wi-fi-network)
 on the test unit associated, obtained a DHCP lease and accepted SSH.
 Live checks confirmed OpenWrt 25.12.6, Linux 6.12.112, board ID
-`ebyte,e890` and a writable JFFS2 overlay. Persistence across a restart
-and recovery remain untested.
+`ebyte,e890` and a writable JFFS2 overlay. The wireless client and AP
+configuration persisted across a subsequent boot. Recovery remains untested.
 
 The test unit exposes only one Wi-Fi PHY. `iw phy phy0 info` lists only
 2.4 GHz channels and the driver is `mt76_wmac`. The stock device tree
@@ -104,7 +104,7 @@ or a character device. The RC1 device tree uses `linux,spidev`, which
 is absent from the 6.12.112 driver's device tree match table. On RC1 the new
 [init service](package/e890-radio/files/e890-spi) created both character
 devices via driver override after an explicit unbind. A second start
-succeeded. Startup after reboot remains untested.
+succeeded. Both device nodes were present after a subsequent boot.
 
 The stock reset script pulses bank 0 line 11 high for 50 ms, then low for
 50 ms. The stock configuration suggests two SX1250 radios. The Semtech HAL
@@ -117,6 +117,12 @@ LuCI was added to the running RC1 system after boot. Wired and wireless
 HTTPS served the login form. A browser test over Wi-Fi reached the overview
 and menus with Ridge at desktop and phone widths. The original RC1 images
 omit LuCI.
+
+After the uplink received a different DHCP address, SSH still worked but
+uhttpd was listening on the previous address. Updating just the wireless
+HTTPS listener restored access. A test using temporary UCI files on the
+gateway verified that the updated hotplug script follows a changed lease
+and preserves other listeners. No live lease change was forced.
 
 The SPI NOR driver warned about unexpected reset recovery when entering
 four-byte address mode. RC1 declares `broken-flash-reset`. Verify flash
@@ -136,7 +142,7 @@ On the test unit a [compatibility module](compat/rc1/) applied just this
 change to the running RC1 kernel. RC3 uses the OpenWrt pinctrl property
 `ephy-digital` in the device tree instead. The module is excluded from
 the build. Its startup helper checks the kernel, board, pad state and
-inactive switch ports. Boot persistence has yet to be tested.
+inactive switch ports. The module was loaded after a subsequent boot.
 
 The silicon revision read `0x10`. The model byte read `0x13` initially
 and `0x00` after initialization, so the precise SX130x variant remains
@@ -146,6 +152,16 @@ eight-channel receiver ran and reported live statistics. A phone-width
 browser test exercised probe, stop and start on the unit. A known LoRa
 transmitter and a real network server are still needed for end-to-end
 verification.
+
+After that boot, three probes on revision `0x10` returned a model byte of
+`0x22`, which stopped the original receiver before initialization. A
+receive-only initialization test read `0x00` once the radio clock was
+running. The updated receiver accepts `0x13` and `0x22` only before
+initialization on this revision. It checks the model again after HAL
+startup, then verifies channel tuning and clock progression. The updated
+service started on the running RC1 system with message history enabled.
+Phone and desktop browser tests reached the empty message list. A fresh
+boot with the updated service remains untested.
 
 With the post-RC4 diagnostics on the running RC1 unit, the multi-SF modem,
 channel enables, clocks and spreading factor mask matched the eight-channel

@@ -112,6 +112,11 @@ static void check(const struct lgw_pkt_rx_s *pkt, unsigned channel, unsigned hz,
 
 int main(void)
 {
+    assert(radio_model(0x10, 0x13, false) && radio_model(0x10, 0x22, false));
+    assert(!radio_model(0x10, 0x13, true) && !radio_model(0x10, 0x22, true));
+    assert(!radio_model(0x12, 0x22, false) && !radio_model(0x10, 0xff, false));
+    assert(!radio_model(0xff, 0x02, true));
+    assert(radio_model(0x10, 0, true) && radio_model(0x12, 2, true) && radio_model(0x10, 3, true));
     struct channel_plan plan;
     assert(select_plan(&plan, "EU868", "1", "1"));
     assert(configure_radio(&plan, false) == 0);

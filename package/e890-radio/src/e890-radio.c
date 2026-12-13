@@ -145,15 +145,7 @@ static const char *identify(struct monitor *m)
             error = "revision";
         else if (sx1302_get_model_id(&model))
             error = "spi";
-        else if (model == CHIP_MODEL_ID_SX1303)
-            m->model = "SX1303";
-        else if ((int)model == 0x13)
-            m->model = "SX130x (0x13)";
-        else if ((int)model == 0)
-            m->model = "SX130x (0x00)";
-        else if (model == CHIP_MODEL_ID_SX1302)
-            m->model = "SX1302";
-        else
+        else if (!(m->model = radio_model(version, model, false)))
             error = "model";
     }
     if (lgw_disconnect())
@@ -286,8 +278,13 @@ static const char *start_rx(struct monitor *m, bool continuous, bool fifo)
     if (configure_radio(&m->plan, downlink_ready()) || lgw_start())
         return "init";
     uint32_t before, after;
+    sx1302_model_id_t model;
     const char *error = "clock";
-    if (!check_tuning(&m->plan)) {
+    if (sx1302_get_model_id(&model)) {
+        error = "spi";
+    } else if (!(m->model = radio_model(m->revision, model, true))) {
+        error = "model";
+    } else if (!check_tuning(&m->plan)) {
         error = "tuning";
     } else if (!lgw_get_instcnt(&before)) {
         usleep(200000);
