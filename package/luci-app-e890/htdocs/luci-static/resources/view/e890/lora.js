@@ -155,16 +155,35 @@ function diagnostics(s) {
 function frameInfo(bytes) {
 	if (!bytes.length || (bytes[0] & 31)) return null;
 	const type = bytes[0] >> 5;
-	if (type === 0 && bytes.length === 23) return { name: _('Join request') };
-	if (type === 1 && [17, 33].includes(bytes.length)) return { name: _('Join accept') };
+	// Addresses and counters are little-endian. Ciphertext and MIC stay in wire order.
+	const hex = (part, separator = ' ') => Array.from(part,
+		b => b.toString(16).toUpperCase().padStart(2, '0')).join(separator);
+	const address = (start, end) => hex(bytes.slice(start, end).reverse(), '');
+	const word = i => bytes[i] | (bytes[i + 1] << 8);
+	const mic = hex(bytes.slice(-4));
+	if (type === 0 && bytes.length === 23) return {
+		name: _('Join request'), joinEui: address(1, 9), devEui: address(9, 17), nonce: word(17), mic
+	};
+	if (type === 1 && [17, 33].includes(bytes.length))
+		return { name: _('Join accept'), encryptedJoin: hex(bytes.slice(1)) };
 	if (type < 2 || type > 5 || bytes.length < 12) return null;
-	const end = bytes.length - 4, port = 8 + (bytes[5] & 15);
-	if (port > end || port + 1 === end) return null;
+	const end = bytes.length - 4, control = bytes[5], portAt = 8 + (control & 15);
+	if (portAt > end || portAt + 1 === end) return null;
+	const port = portAt < end ? bytes[portAt] : null;
+	if (port === 0 && portAt > 8) return null;
+	const uplink = type === 2 || type === 4;
+	const flags = ['ADR', uplink ? 'ADRACKReq' : 'RFU', 'ACK', uplink ? 'Class B' : 'FPending'];
 	return {
 		name: [_('Unconfirmed uplink'), _('Unconfirmed downlink'), _('Confirmed uplink'), _('Confirmed downlink')][type - 2],
-		counter: bytes[6] | (bytes[7] << 8),
-		port: port < end ? bytes[port] : null,
-		length: Math.max(0, end - port - 1)
+		confirmed: type >= 4,
+		devAddr: address(1, 5),
+		control: hex([control]),
+		flags: flags.filter((_, i) => control & (128 >> i)),
+		counter: word(6),
+		options: hex(bytes.slice(8, portAt)),
+		port, payload: hex(bytes.slice(portAt + 1, end)),
+		length: port == null ? 0 : end - portAt - 1,
+		mic
 	};
 }
 
@@ -177,6 +196,43 @@ function decodeFrame(hex) {
 				'\\u' + ch.charCodeAt(0).toString(16).padStart(4, '0'));
 	} catch (_) { /* Binary frames can contain invalid UTF-8. */ }
 	return { text, base64: btoa(String.fromCharCode(...bytes)), info: frameInfo(bytes) };
+}
+
+function frameFields(info) {
+	const fields = [];
+	function field(label, value) {
+		const data = E('dd');
+		data.textContent = String(value);
+		fields.push(E('dt', [label]), data);
+	}
+	field(_('Message'), info.name);
+	if (info.devAddr) {
+		field(_('Device address'), info.devAddr);
+		field(_('FCnt · low 16 bits'), info.counter);
+		field(_('ACK requested'), info.confirmed ? _('Yes') : _('No'));
+		field(_('FCtrl'), '0x' + info.control + ' · ' + (info.flags.join(', ') || _('No flags')));
+		field(_('FOpts'), info.options || _('None'));
+		if (info.port != null) {
+			const kind = info.port === 0 ? _('MAC commands') : info.port <= 223 ? _('Application') : _('Special use');
+			field(_('FPort'), info.port + ' · ' + kind);
+			field(_('Encrypted bytes (%d)').format(info.length), info.payload);
+		} else {
+			field(_('Payload'), _('None'));
+		}
+	} else if (info.joinEui) {
+		field('JoinEUI / AppEUI', info.joinEui);
+		field('DevEUI', info.devEui);
+		field('DevNonce', info.nonce);
+	} else {
+		field(_('Encrypted body and MIC'), info.encryptedJoin);
+	}
+	if (info.mic) field(_('MIC · unverified'), info.mic);
+	const note = info.port > 0 && info.port <= 223
+		? _('Use the device’s application server and payload codec to read the encrypted data.')
+		: _('The radio CRC cannot verify the LoRaWAN message integrity code.');
+	return E('div', { class: 'lr-decode' }, [
+		E('strong', [_('Possible LoRaWAN frame')]), E('dl', fields), E('p', [note])
+	]);
 }
 
 function messageRow(row) {
@@ -197,13 +253,8 @@ function messageRow(row) {
 			row.bandwidth + ' kHz · SF' + row.sf + ' · ' + _('%d bytes').format(row.hex.length / 2)])
 	]);
 	const details = [E('p', ['#' + row.id + ' · RSSI ' + signal(row.rssi) + ' dBm · SNR ' + signal(row.snr) + ' dB'])];
-	if (info) {
-		const fields = [info.name];
-		if (info.counter != null) fields.push(_('FCnt (low 16 bits) %d').format(info.counter));
-		if (info.port != null) fields.push('FPort ' + info.port, _('%d encrypted bytes').format(info.length));
-		details.push(E('p', [fields.join(' · '), '. ', _('Header match only. MIC unverified.')]));
-	}
-	for (const [label, value] of [[_('Raw hex'), hex], ['UTF-8', text], ['Base64', base64]]) {
+	if (info) details.push(frameFields(info));
+	for (const [label, value] of [[_('Raw hex'), hex], [_('Full frame · UTF-8'), text], ['Base64', base64]]) {
 		const data = E('code', { dir: 'auto' });
 		data.textContent = value === null ? _('Invalid UTF-8 sequence') : value || _('Empty frame');
 		details.push(E('div', [E('strong', [label]), data]));
