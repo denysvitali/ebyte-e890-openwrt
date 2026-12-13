@@ -88,6 +88,16 @@ MT7628 specifications](https://www.mediatek.com/products/home-networking/mt7628k
 list 2.4 GHz 802.11n and describe a separate chipset for dual-band designs.
 No 5 GHz radio was detected on this unit.
 
+With a locally configured access point and the Wi-Fi uplink running
+together, both interfaces used the same channel. Initially the AP and
+Ethernet shared a bridge despite having separate DHCP pools. After moving
+the AP to its own bridge, hostapd reported it enabled and the kernel
+reported its port forwarding. A temporary virtual Ethernet client on
+that bridge obtained an IPv4 lease with the expected subnet mask, router
+and DNS server. DNS and Internet reachability were checked from the
+gateway. A [wireless client test](README.md#check-an-existing-wi-fi-access-point)
+is still needed to verify association and Internet forwarding over the air.
+
 Linux registered `spi1.0` under `spi-aux` and `spi2.0` under `spi-lora`.
 The `spidev` module was loaded, but neither peripheral had a bound driver
 or a character device. The RC1 device tree uses `linux,spidev`, which
@@ -157,6 +167,13 @@ across the eight EU868 multi-SF channels. Moving the radio centers by
 the pattern of readings at the same nominal channel frequencies. Those
 values alone cannot establish channel occupancy. No packet was decoded
 during the comparison. The receiver returned to its original plan.
+
+In a subsequent run of about 24 hours on the original EU868 plan, the
+RC5 receiver on RC1 fetched 98 frames. Of these, 89 passed the payload
+CRC, five failed it and four carried no CRC. Every 125 kHz channel had
+at least one CRC-valid frame. The separate 250 kHz receiver counted zero.
+This confirms live 125 kHz reception. The test did not identify a known
+transmitter, measure packet loss or verify server forwarding or downlinks.
 
 ## Optional running-system inventory
 

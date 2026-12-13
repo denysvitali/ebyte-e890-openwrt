@@ -11,10 +11,10 @@ adds a mobile dashboard and a LoRa receiver with optional
 Semtech UDP uplinks. [RC4](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc4)
 adds experimental scheduled EU868 downlinks, disabled by default.
 [RC5](https://github.com/denysvitali/ebyte-e890-openwrt/releases/tag/e890-v0.1.0-rc5)
-adds receiver diagnostics and EU868 SF7/250 kHz reception. A running RC1
-unit with the new components passed radio initialization and read the
-concentrator event buffer. No known uplink has been verified.
-RC5 boot, persistent settings
+adds receiver diagnostics and an EU868 SF7/250 kHz channel. On a running
+RC1 unit, the RC5 receiver [decoded 89 CRC-valid frames](DEVICE.md#lora-pad-selection-and-live-tests)
+across all eight 125 kHz channels. Reception at 250 kHz and a controlled
+uplink from a known node remain unverified. RC5 boot, persistent settings
 and recovery require separate tests. Do not install these images from the
 stock web interface.
 
@@ -135,6 +135,25 @@ network before unplugging Ethernet. If the lease times out, the helper
 attempts to restore the four network configuration files. A root password
 set during setup remains in effect. Hardware association and firewall
 behavior require live verification.
+
+## Check an existing Wi-Fi access point
+
+The client helper above does not create an access point. If you also
+configure an AP in LuCI, both interfaces share one 2.4 GHz channel. For a
+separate client subnet, use a dedicated bridge with its own DHCP pool and
+firewall zone. Check the running bridge membership after applying changes.
+
+Run this read-only check over the management connection. It assumes one
+bridged AP and the default OpenWrt IPv4 lease file.
+
+```sh
+ssh -T root@192.168.30.145 'sh -s' < scripts/check-ap.sh
+```
+
+Run it again with a phone connected. A matching lease means the gateway
+has an unexpired lease for an authorized station. A static address or
+external DHCP server can leave this count at zero. For an Internet access
+test, disable mobile data on the phone and open a fresh HTTPS page.
 
 ## Contributor setup
 
