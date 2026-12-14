@@ -12,6 +12,15 @@ eight-channel LoRaWAN gateways. The [manufacturer's manual index](https://www.cd
 lists E890-470LG12, E890-868LG12 and E890-915LG12 separately. Match the
 label to the correct manual before using its specifications.
 
+### Antenna connectors
+
+The [E890-868LG12](https://www.cdebyte.com/pdf-down.aspx?id=2173) and
+[E890-915LG12](https://www.cdebyte.com/pdf-down.aspx?id=2174) manuals
+list three SMA connectors on printed page 8. Ebyte labels item 8
+`WIFI-M` (main, station mode), item 9 `WIFI-D` (auxiliary, AP mode)
+and item 10 `LoRa`. These are the manufacturer's labels. Which antenna
+paths the OpenWrt driver uses for each interface remains unverified.
+
 ## Stock firmware observations
 
 The following details come from LuCI and an offline inspection of the

@@ -177,6 +177,12 @@ configure an AP in LuCI, both interfaces share one 2.4 GHz channel. For a
 separate client subnet, use a dedicated bridge with its own DHCP pool and
 firewall zone. Check the running bridge membership after applying changes.
 
+If the AP is missing from a phone's Wi-Fi list, check both 2.4 GHz
+antenna connections, `WIFI-M` and `WIFI-D`. The
+[connector table](DEVICE.md#antenna-connectors) lists a separate LoRa
+connector. Confirm visibility from a nearby device
+even when the gateway reports the AP enabled.
+
 Run this read-only check over the management connection. It assumes one
 bridged AP and the default OpenWrt IPv4 lease file. Substitute the current
 gateway address.
