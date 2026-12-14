@@ -1,0 +1,16 @@
+--- a/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/supplicant.uc
++++ b/package/network/config/wifi-scripts/files-ucode/usr/share/ucode/wifi/supplicant.uc
+@@ -82 +82,4 @@
+-	case 'sta':
++	case 'sta':
++		// On the shared 2.4 GHz radio, hostapd follows the station width.
++		if (data.band == '2g' && data.htmode == 'HT20')
++			set_default(config, 'disable_ht40', true);
+--- a/package/network/services/hostapd/files/hostapd.uc
++++ b/package/network/services/hostapd/files/hostapd.uc
+@@ -114 +114,4 @@
+-	for (let line in config.radio.data) {
++	for (let line in config.radio.data) {
++		// An upstream AP can advertise HT40 on a 20 MHz station link.
++		if (freq < 2500 && match(line, /^ht_capab=/) && !match(line, /HT40/))
++			sec_offset = 0;

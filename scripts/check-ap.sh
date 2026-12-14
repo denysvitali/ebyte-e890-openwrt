@@ -22,6 +22,42 @@ port=/sys/class/net/$ap
 bridge=$(basename "$(readlink "$port/master")")
 echo "AP enabled on channel $(jsonfilter -s "$status" -e '@.channel'). Bridge $bridge forwarding."
 
+printf '%s\n' "$devices" | awk '
+    $1 == "type" { role = $2 }
+    $1 == "channel" && $5 == "width:" && (role == "AP" || role == "managed") {
+        print (role == "AP" ? "AP" : "Station"), "width:", $6, "MHz"
+    }'
+sta=$(printf '%s\n' "$devices" | awk '
+    $1 == "Interface" { name = $2 }
+    $1 == "type" && $2 == "managed" { print name; exit }')
+if [ -n "$sta" ]; then
+    iw dev "$sta" link | awk '
+        $1 == "signal:" { print "Uplink signal:", $2, "dBm" }
+        /^Not connected/ { print "Uplink disconnected." }'
+fi
+
+# Survey counters accumulate over time. Compare two readings on the same channel.
+survey() {
+    iw dev "$ap" survey dump | awk '
+        $1 == "frequency:" { current = /in use/; freq = $2; active = noise = "" }
+        current && $1 == "noise:" { noise = $2 }
+        current && $2 == "active" { active = $4 }
+        current && $2 == "busy" && active != "" { print freq, active, $4, noise; exit }'
+}
+{
+    survey
+    sleep 5
+    survey
+} | awk '
+    NR == 1 { freq = $1; active = $2; busy = $3 }
+    END {
+        if (NR != 2 || $1 != freq || $2 <= active || $3 < busy || $3-busy > $2-active)
+            print "Channel utilization unavailable."
+        else
+            printf "Channel busy for %.1f%% of %d ms.\n", 100*($3-busy)/($2-active), $2-active
+        print ($4 == "" ? "Noise floor unavailable." : "Noise floor: " $4 " dBm")
+    }'
+
 stations=$(iw dev "$ap" station dump)
 leases=/tmp/dhcp.leases
 [ -r "$leases" ] || fail 'Cannot read the default DHCP lease file.'

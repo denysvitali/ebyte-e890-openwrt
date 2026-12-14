@@ -178,13 +178,20 @@ separate client subnet, use a dedicated bridge with its own DHCP pool and
 firewall zone. Check the running bridge membership after applying changes.
 
 Run this read-only check over the management connection. It assumes one
-bridged AP and the default OpenWrt IPv4 lease file.
+bridged AP and the default OpenWrt IPv4 lease file. Substitute the current
+gateway address.
 
 ```sh
 ssh -T root@192.168.30.145 'sh -s' < scripts/check-ap.sh
 ```
 
-Run it again with a phone connected. A matching lease means the gateway
+Compare both channel widths and the uplink signal. Channel utilization
+measures busy airtime over five seconds. It cannot identify the source
+of interference. Some drivers omit the noise floor. When the upstream
+connection drops, OpenWrt can pause the AP while looking for the uplink.
+Choose the channel on the upstream router when using one shared radio.
+
+Run the check again with a phone connected. A matching lease means the gateway
 has an unexpired lease for an authorized station. A static address or
 external DHCP server can leave this count at zero. For an Internet access
 test, disable mobile data on the phone and open a fresh HTTPS page.

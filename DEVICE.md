@@ -98,6 +98,15 @@ and DNS server. DNS and Internet reachability were checked from the
 gateway. A [wireless client test](README.md#check-an-existing-wi-fi-access-point)
 is still needed to verify association and Internet forwarding over the air.
 
+After an upstream disconnect, the AP bridge port went down and returned
+when the station reconnected. On this unit both interfaces operated at
+40 MHz despite the HT20 setting. Restricting the station alone left the
+AP at 40 MHz because the upstream router advertised a secondary channel.
+The [Wi-Fi patch](board/wifi-ht20.patch) applies HT20 to the station and
+ignores that secondary channel for a 20 MHz AP on 2.4 GHz. After restarting
+the Wi-Fi services, both interfaces reported 20 MHz. An enabled AP and
+an advancing driver beacon queue cannot establish reception by a phone.
+
 Linux registered `spi1.0` under `spi-aux` and `spi2.0` under `spi-lora`.
 The `spidev` module was loaded, but neither peripheral had a bound driver
 or a character device. The RC1 device tree uses `linux,spidev`, which

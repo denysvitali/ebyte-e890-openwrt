@@ -9,6 +9,7 @@ if grep -q 'Device/ebyte_e890' "$ramips/image/mt76x8.mk"; then
     echo "Expected an unmodified source tree" >&2
     exit 1
 fi
+patch --batch --fuzz=0 -p1 < "$repo/board/wifi-ht20.patch"
 cp "$repo/board/mt7628an_ebyte_e890.dts" "$ramips/dts/"
 cat "$repo/board/profile.mk" >> "$ramips/image/mt76x8.mk"
 # Use the single Ethernet LAN group for isolated bench testing.
